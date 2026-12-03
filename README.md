@@ -4,7 +4,7 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Early development. The core controls have been tested on a Raspberry Pi 4 running Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). Version 0.3.1 is a documentation update to the tested v0.3.0 driver.
+**Project status:** Early development. The core controls have been tested on a Raspberry Pi 4 running Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). The current development version is v0.4.2. The configuration system was tested in v0.4.1; the new button mapping is awaiting hardware validation.
 
 ## What can it do?
 
@@ -60,13 +60,27 @@ The current version must be started manually. Automatic startup is planned for a
 
 Hold either left-click button while moving the joystick to drag an item. Both left-click buttons can be held together without releasing the mouse button prematurely.
 
-The current control assignments are built into the Python code. A configuration file and graphical settings interface are planned.
+## Make the controls your own
+
+Create a file named `config.local.toml` next to `main.py`. You only need to include the settings you want to change. For example:
+
+```toml
+[joystick]
+max_speed = 800
+
+[mapping]
+dual_r_red = "ctrl+z"
+dual_r_blue = "ctrl+s"
+```
+
+This slows the pointer and changes the right buttons to Undo and Save. Restart the program to apply your settings. Git ignores your local settings, so updates will not overwrite them.
+
+You can also disable hardware you do not own. See the [configuration guide](docs/configuration.md) for supported actions and settings.
 
 ## What's next?
 
 | Version | Planned improvement |
 | --- | --- |
-| v0.4.0 | Separate hardware drivers and editable settings |
 | v0.5.0 | Automatic startup and installation improvements |
 | v0.6.0 | Control profiles and RGB feedback |
 | v0.7.0 | Graphical configuration interface |
@@ -78,6 +92,7 @@ Gamepad support is a future possibility, not a feature of the current version.
 
 - [Hardware and wiring](docs/wiring.md)
 - [Installation and troubleshooting](docs/installation.md)
+- [Customize your controls](docs/configuration.md)
 - [Version history](CHANGELOG.md)
 
 Built by [Eye of Bri](https://github.com/eyeofbri) as part of a Raspberry Pi cyberdeck project.

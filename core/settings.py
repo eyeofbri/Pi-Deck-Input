@@ -1,6 +1,7 @@
 """Validated TOML settings, loaded once before starting hardware."""
 from pathlib import Path
 import tomllib
+from core.actions import DEFAULT_MAPPING, parse
 
 ROOT = Path(__file__).resolve().parents[1]
 # Each entry: runtime name, default, minimum, maximum.
@@ -32,10 +33,14 @@ SCHEMA = {
     'pbhub': {
         'enabled': ('HUB_ENABLED', True, None, None),
         'address': ('HUB_ADDRESS', 0x61, 8, 119),
+        'dual_l_enabled': ('DUAL_L_ENABLED', True, None, None),
+        'dual_r_enabled': ('DUAL_R_ENABLED', True, None, None),
         'dual_l_channel': ('DUAL_L_CHANNEL', 0, 0, 5),
         'dual_r_channel': ('DUAL_R_CHANNEL', 1, 0, 5),
     },
     'buttons': {'debounce': ('BUTTON_DEBOUNCE', .03, 0, 1)},
+    'mapping': {name: ('MAP_'+name.upper(), action, None, None)
+                for name, action in DEFAULT_MAPPING.items()},
 }
 DEFAULTS = {name: default for section in SCHEMA.values()
             for name, default, low, high in section.values()}
@@ -66,7 +71,13 @@ def load(root=ROOT):
                 if key not in SCHEMA[section]:
                     raise ConfigError(f'{label}: unknown setting')
                 name, default, low, high = SCHEMA[section][key]
-                if type(default) is bool:
+                if type(default) is str:
+                    try:
+                        parse(value)
+                    except ValueError as exc:
+                        raise ConfigError(f'{label}: {exc}') from exc
+                    valid = True
+                elif type(default) is bool:
                     valid = type(value) is bool
                 elif type(default) is int:
                     valid = type(value) is int and low <= value <= high
@@ -80,7 +91,7 @@ def load(root=ROOT):
         center = values[axis]
         if min(center - values['MIN_VALUE'], values['MAX_VALUE'] - center) <= values['DEAD_ZONE']:
             raise ConfigError(f'joystick: {axis.lower()} must be inside the range with room beyond the dead zone')
-    if values['HUB_ENABLED'] and values['DUAL_L_CHANNEL'] == values['DUAL_R_CHANNEL']:
+    if values['HUB_ENABLED'] and values['DUAL_L_ENABLED'] and values['DUAL_R_ENABLED'] and values['DUAL_L_CHANNEL'] == values['DUAL_R_CHANNEL']:
         raise ConfigError('pbhub: Dual L and Dual R must use different channels')
     addresses = [values[address] for enabled, address in (
         ('JOY_ENABLED','JOY_ADDRESS'), ('SCROLL_ENABLED','SCROLL_ADDRESS'),

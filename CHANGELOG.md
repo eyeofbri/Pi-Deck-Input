@@ -2,6 +2,23 @@
 
 Development milestones are listed below. Earlier versions were tested locally and may not have separate Git tags or releases.
 
+## v0.4.2 — Customizable buttons (development)
+
+- Added configurable mouse buttons, keyboard keys, shortcuts and unassigned actions.
+- Added independent Dual L and Dual R enable settings.
+- Shared held keys and buttons release only when their final physical owner releases.
+- Added mapping regression tests. Physical testing pending.
+
+## v0.4.1 — Configuration system
+
+- Added TOML settings, local overrides and peripheral enable settings.
+- Passed all 16 automated and 16 physical acceptance tests.
+
+## v0.4.0 — Modular architecture
+
+- Split hardware drivers and shared input logic into separate modules.
+- Passed 11 automated and 18 physical acceptance tests.
+
 ## v0.3.1 — Documentation update
 
 - Added a beginner-friendly README, hardware wiring and installation guides.

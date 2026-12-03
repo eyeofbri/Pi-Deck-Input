@@ -27,8 +27,18 @@ sensitivity = 1.0
 [pbhub]
 enabled = true
 address = 0x61
+dual_l_enabled = true
+dual_r_enabled = true
 dual_l_channel = 0
 dual_r_channel = 1
 
 [buttons]
 debounce = 0.03
+
+[mapping]
+joystick = "middle_click"
+scroll = "left_click"
+dual_l_red = "left_click"
+dual_l_blue = "right_click"
+dual_r_red = "escape"
+dual_r_blue = "alt+tab"

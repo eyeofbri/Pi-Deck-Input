@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 # Supply stand-ins only for this test module, not for production.
 names = 'EV_REL EV_KEY REL_X REL_Y REL_WHEEL BTN_LEFT BTN_RIGHT BTN_MIDDLE KEY_ESC KEY_LEFTALT KEY_TAB'.split()
+from core.actions import KEYS
+names = list(dict.fromkeys(names + list(KEYS.values())))
 e = SimpleNamespace(**{name: i for i, name in enumerate(names)})
 
 
@@ -91,4 +93,4 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.mouse.events[-1], (e.EV_KEY,e.BTN_MIDDLE,1))
         self.c.output.close()
         self.assertEqual(self.mouse.events[-1], (e.EV_KEY,e.BTN_MIDDLE,0))
-        self.assertEqual(self.keyboard.events[-1], (e.EV_KEY,e.KEY_LEFTALT,0))
+        self.assertEqual(self.keyboard.events, [])

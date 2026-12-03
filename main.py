@@ -6,10 +6,10 @@ from drivers import joystick2, scroll, pbhub
 from core import settings as s
 from core.buttons import Button
 from core.pointer import Pointer, Wheel
-from core.input_devices import (Output, send_alt_tab,
+from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 
 
 class Controller:
@@ -67,7 +67,7 @@ class Controller:
                 self.output.wheel(self.wheel.update(delta))
                 self.scroll.update(pressed, now)
 
-        if s.HUB_ENABLED:
+        if s.HUB_ENABLED and (s.DUAL_L_ENABLED or s.DUAL_R_ENABLED):
             try:
                 readings = pbhub.read(self.bus)
             except OSError:
@@ -76,14 +76,11 @@ class Controller:
                     button.release()
             else:
                 self.connection('PbHub', True)
-                for index, (button, pressed) in enumerate(zip(self.hub, readings)):
-                    changed = button.update(pressed, now)
-                    if index == 3 and changed and button.state:
-                        send_alt_tab(self.output.keyboard)
+                for button, pressed in zip(self.hub, readings):
+                    button.update(pressed, now)
 
-        left, right, escape, _ = self.hub
-        self.output.buttons(self.scroll.state or left.state, right.state,
-                            self.joy.state, escape.state)
+        self.output.buttons([self.joy.state, self.scroll.state] +
+                            [button.state for button in self.hub])
         self.output.flush()
 
 
@@ -93,7 +90,9 @@ def main():
     for name, enabled in (('Joystick2', s.JOY_ENABLED),
                           ('Unit Scroll', s.SCROLL_ENABLED), ('PbHub', s.HUB_ENABLED)):
         print(f'{name}: {"enabled" if enabled else "disabled"}')
-    print('Dual L: left and right click\nDual R: Escape and Alt+Tab')
+    from core.actions import NAMES
+    for name in NAMES:
+        print(f'{name}: {getattr(s, "MAP_"+name.upper())}')
     print('Virtual mouse and keyboard enabled\nPress Ctrl+C to stop.\n')
     with SMBus(s.BUS) as bus, UInput(MOUSE_CAPABILITIES,
             name='Pi-Deck-Input Mouse') as mouse, UInput(KEYBOARD_CAPABILITIES,

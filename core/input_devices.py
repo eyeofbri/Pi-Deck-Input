@@ -1,26 +1,14 @@
-"""Native Linux mouse and keyboard output."""
+"""Native Linux output with shared held actions and edge-triggered shortcuts."""
 from evdev import ecodes as e
+from core.actions import MOUSE, KEYS, MODIFIERS, NAMES, parse
+from core import settings as s
 
 MOUSE_CAPABILITIES = {
     e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL],
-    e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE],
+    e.EV_KEY: [getattr(e, name) for name in MOUSE.values()],
 }
-KEYBOARD_CAPABILITIES = {
-    e.EV_KEY: [e.KEY_ESC, e.KEY_LEFTALT, e.KEY_TAB],
-}
-
-
-def send_alt_tab(keyboard):
-    keyboard.write(e.EV_KEY, e.KEY_LEFTALT, 1)
-    keyboard.syn()
-    try:
-        keyboard.write(e.EV_KEY, e.KEY_TAB, 1)
-        keyboard.syn()
-        keyboard.write(e.EV_KEY, e.KEY_TAB, 0)
-        keyboard.syn()
-    finally:
-        keyboard.write(e.EV_KEY, e.KEY_LEFTALT, 0)
-        keyboard.syn()
+KEYBOARD_CAPABILITIES = {e.EV_KEY: sorted({getattr(e, name) for name in KEYS.values()})}
+MOD_CODES = {getattr(e, name) for name in MODIFIERS.values()}
 
 
 class Output:
@@ -28,7 +16,10 @@ class Output:
         self.mouse = mouse
         self.keyboard = keyboard
         self.states = {code: False for code in MOUSE_CAPABILITIES[e.EV_KEY]}
-        self.escape = False
+        self.held_keys = set()
+        self.previous = [False] * len(NAMES)
+        self.actions = [(kind, tuple(getattr(e, name) for name in names))
+                        for kind, names in (parse(getattr(s, 'MAP_'+n.upper())) for n in NAMES)]
         self.pending = False
 
     def move(self, dx, dy):
@@ -42,17 +33,56 @@ class Output:
             self.mouse.write(e.EV_REL, e.REL_WHEEL, steps)
             self.pending = True
 
-    def buttons(self, left, right, middle, escape):
-        desired = {e.BTN_LEFT: left, e.BTN_RIGHT: right, e.BTN_MIDDLE: middle}
-        for code, pressed in desired.items():
-            if pressed != self.states[code]:
-                self.mouse.write(e.EV_KEY, code, int(pressed))
-                self.states[code] = pressed
+    def key(self, code, pressed):
+        self.keyboard.write(e.EV_KEY, code, int(pressed))
+        if pressed:
+            self.held_keys.add(code)
+        else:
+            self.held_keys.discard(code)
+        self.keyboard.syn()
+
+    def shortcut(self, codes):
+        # Never release a key owned by another physical button. If the
+        # main key is already held, skip rather than disrupt that hold.
+        if codes[-1] in self.held_keys:
+            return
+        acquired = []
+        try:
+            for code in codes:
+                if code not in self.held_keys:
+                    acquired.append(code)
+                    self.key(code, True)
+        finally:
+            for code in reversed(acquired):
+                self.key(code, False)
+
+    def buttons(self, pressed):
+        desired_mouse = set()
+        desired_keys = set()
+        shortcuts = []
+        for active, previous, (kind, codes) in zip(pressed, self.previous, self.actions):
+            if not active:
+                continue
+            if kind == 'mouse':
+                desired_mouse.update(codes)
+            elif kind == 'key':
+                desired_keys.update(codes)
+            elif kind == 'shortcut' and not previous:
+                shortcuts.append(codes)
+        self.previous = list(pressed)
+        for code, old in self.states.items():
+            active = code in desired_mouse
+            if active != old:
+                self.mouse.write(e.EV_KEY, code, int(active))
+                self.states[code] = active
                 self.pending = True
-        if escape != self.escape:
-            self.escape = escape
-            self.keyboard.write(e.EV_KEY, e.KEY_ESC, int(escape))
-            self.keyboard.syn()
+        # Release ordinary keys before modifiers; press modifiers first.
+        for code in sorted(self.held_keys - desired_keys, key=lambda k: (k in MOD_CODES, k)):
+            self.key(code, False)
+        for code in sorted(desired_keys - self.held_keys, key=lambda k: (k not in MOD_CODES, k)):
+            self.key(code, True)
+        for codes in shortcuts:
+            self.shortcut(codes)
 
     def flush(self):
         if self.pending:
@@ -62,7 +92,8 @@ class Output:
     def close(self):
         for code in self.states:
             self.mouse.write(e.EV_KEY, code, 0)
+            self.states[code] = False
         self.mouse.syn()
-        for code in (e.KEY_ESC, e.KEY_TAB, e.KEY_LEFTALT):
-            self.keyboard.write(e.EV_KEY, code, 0)
-        self.keyboard.syn()
+        for code in sorted(self.held_keys, key=lambda k: (k in MOD_CODES, k)):
+            self.key(code, False)
+        self.previous = [False] * len(NAMES)
