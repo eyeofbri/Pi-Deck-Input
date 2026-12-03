@@ -2,12 +2,20 @@
 
 Development milestones are listed below. Earlier versions were tested locally and may not have separate Git tags or releases.
 
-## v0.4.2 — Customizable buttons (development)
+## v0.5.0 — Automatic startup (development)
+
+- Added installer, uninstaller, systemd service and persistent uinput loading.
+- Runs an installed copy under a restricted, non-root service identity.
+- Preserves personal configuration in `/etc/pi-deck-input` across updates and uninstall.
+- Added graceful SIGTERM shutdown and configuration-error restart prevention.
+- Passed 25 simulated tests; installation, reboot and real service testing pending.
+
+## v0.4.2 — Customizable buttons
 
 - Added configurable mouse buttons, keyboard keys, shortcuts and unassigned actions.
 - Added independent Dual L and Dual R enable settings.
 - Shared held keys and buttons release only when their final physical owner releases.
-- Added mapping regression tests. Physical testing pending.
+- Added mapping regression tests. Passed 24 automated tests and all 19 acceptance checks.
 
 ## v0.4.1 — Configuration system
 

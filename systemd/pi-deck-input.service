@@ -1,0 +1,24 @@
+[Unit]
+Description=Pi-Deck-Input virtual mouse and keyboard
+After=systemd-modules-load.service systemd-udev-trigger.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=pi-deck-input
+SupplementaryGroups=i2c pi-deck-uinput
+WorkingDirectory=/opt/pi-deck-input
+ExecStart=/usr/bin/python3 -B -u /opt/pi-deck-input/main.py
+Restart=on-failure
+RestartSec=5s
+RestartPreventExitStatus=2
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=no
+
+[Install]
+WantedBy=multi-user.target

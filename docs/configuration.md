@@ -2,7 +2,7 @@
 
 Pi-Deck-Input reads its settings when it starts. You do not need to edit Python files.
 
-`config.toml` contains the tested defaults. Create `config.local.toml` beside `main.py` for your own settings. Git ignores that local file, so updates will not overwrite it. Only include settings you want to change. Stop and restart the driver after editing.
+`config.toml` contains the tested defaults. For the installed service, edit `/etc/pi-deck-input/config.local.toml` with `sudoedit /etc/pi-deck-input/config.local.toml`, then run `sudo systemctl restart pi-deck-input`. For manual development, create `config.local.toml` beside `main.py` and restart the manual driver. These two locations are separate after the initial installation. Git ignores the checkout override, and the installer preserves the installed override. Only include settings you want to change.
 
 ```toml
 [joystick]
@@ -12,7 +12,7 @@ max_speed = 800
 sensitivity = 0.5
 ```
 
-This example slows the pointer and halves the number of wheel steps. Delete the local override (or move it outside the repository) to restore the defaults.
+This example slows the pointer and halves the number of wheel steps. Remove the custom entries from your active override file to restore defaults.
 
 | Setting | What it does |
 |---|---|

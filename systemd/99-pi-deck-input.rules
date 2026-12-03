@@ -1,0 +1,1 @@
+SUBSYSTEM=="misc", KERNEL=="uinput", GROUP="pi-deck-uinput", MODE="0660"

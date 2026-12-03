@@ -31,7 +31,7 @@ This loads the kernel module used to create a virtual mouse and keyboard.
 ls -l /dev/i2c-1 /dev/uinput
 ```
 
-Both device paths should exist. If I2C is missing after enabling it, reboot the Pi and check again. If uinput is missing after reboot, repeat the modprobe command.
+Both device paths should exist. If I2C is missing after enabling it, reboot the Pi and check again. The installer also configures uinput to load at boot.
 
 ## 4. Download Pi-Deck-Input
 
@@ -53,28 +53,19 @@ sudo i2cdetect -y 1
 
 Look for addresses `40` (Scroll), `61` (PbHub) and `63` (Joystick2).
 
-## 6. Start the driver
+## 6. Install automatic startup
+
+Stop any manually running driver, then run:
 
 ```bash
 cd ~/Pi-Deck-Input
-sudo python3 main.py
+sudo bash install.sh
+systemctl status pi-deck-input --no-pager
 ```
 
-The program should report the enabled modules and create a virtual mouse and keyboard. Test the controls on the Pi desktop. Root permissions are used for the current development version to access the hardware and virtual input device. Do not use sudo for Git commands.
+The installer copies runtime files into `/opt/pi-deck-input`, sets up device permissions and starts a non-root system service. It checks for the configured I2C bus but does not change the Pi's boot configuration. It installs missing Python/I2C packages through APT if necessary. Your Git checkout remains unchanged.
 
-Press `Ctrl+C` to stop. Run only one copy of the driver at a time. Automatic startup and a restricted service account are not implemented yet.
-
-## Updating
-
-Stop the driver first, then run:
-
-```bash
-cd ~/Pi-Deck-Input
-git pull --ff-only
-sudo python3 main.py
-```
-
-The pull downloads changes without creating a merge commit. If Git refuses because of local changes, preserve those changes before proceeding.
+Read the [service guide](service.md) for updates, personal settings, manual development, and removal.
 
 ## Troubleshooting
 
@@ -83,13 +74,13 @@ The pull downloads changes without creating a merge commit. If Git refuses becau
 | Empty I2C scan | Check cable positions, power, ground and SDA/SCL with power disconnected. |
 | One missing module | Test it individually and check its cable. |
 | No mouse or keyboard | Check `/dev/uinput`, dependencies and driver output. |
-| Pointer drifts | The current calibration was measured on the development joystick; another unit may require adjustments to constants in `main.py`. |
+| Pointer drifts | The current calibration was measured on the development joystick; another unit may require adjustments in your local TOML settings. |
 | Cursor disappears on touch | This can be normal compositor behavior; move the joystick to show it again. |
-| No automatic startup | Expected in this version; start the driver manually. |
+| No automatic startup | Check `systemctl is-enabled pi-deck-input` and the service logs. |
 
 ### Hardware diagnostics
 
-Stop the main driver before running any of these scripts. Run one at a time:
+Stop the service with `sudo systemctl stop pi-deck-input` and stop any manual driver before running any of these scripts. Run one at a time:
 
 ```bash
 sudo python3 tests/test_joystick2.py

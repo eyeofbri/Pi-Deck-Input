@@ -4,7 +4,7 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Early development. The core controls have been tested on a Raspberry Pi 4 running Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). The current development version is v0.4.2. The configuration system was tested in v0.4.1; the new button mapping is awaiting hardware validation.
+**Project status:** Early development. Version 0.4.2 passed hardware testing on Raspberry Pi 4 with Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). Version 0.5.0 adds automatic startup and is awaiting boot and installation testing.
 
 ## What can it do?
 
@@ -34,16 +34,16 @@ The input system uses four GPIO connections and does not occupy a USB port. A di
 
 1. [Connect the hardware](docs/wiring.md). Turn off and unplug the Pi before wiring anything.
 2. [Install the software](docs/installation.md). This guide explains each command.
-3. Start Pi-Deck-Input:
+3. Install Pi-Deck-Input from the project folder:
 
    ```bash
    cd ~/Pi-Deck-Input
-   sudo python3 main.py
+   sudo bash install.sh
    ```
 
-4. Move the joystick or press a button to try the controls. Press `Ctrl+C` in the terminal to stop the program.
+4. Try the controls. The installer starts the driver and enables it at boot. No terminal needs to remain open.
 
-The current version must be started manually. Automatic startup is planned for a future version.
+To check or stop the driver, use `systemctl status pi-deck-input` or `sudo systemctl stop pi-deck-input`. See the [service guide](docs/service.md) for updates, settings and removal.
 
 ## Default controls
 
@@ -62,7 +62,7 @@ Hold either left-click button while moving the joystick to drag an item. Both le
 
 ## Make the controls your own
 
-Create a file named `config.local.toml` next to `main.py`. You only need to include the settings you want to change. For example:
+For the installed service, edit `/etc/pi-deck-input/config.local.toml` using `sudoedit /etc/pi-deck-input/config.local.toml`. For manual development from a checkout, use `config.local.toml` next to `main.py`. Include only the settings you want to change. For example:
 
 ```toml
 [joystick]
@@ -73,7 +73,7 @@ dual_r_red = "ctrl+z"
 dual_r_blue = "ctrl+s"
 ```
 
-This slows the pointer and changes the right buttons to Undo and Save. Restart the program to apply your settings. Git ignores your local settings, so updates will not overwrite them.
+This slows the pointer and changes the right buttons to Undo and Save. Restart the service with `sudo systemctl restart pi-deck-input` to apply your settings. The installer preserves your personal settings during updates.
 
 You can also disable hardware you do not own. See the [configuration guide](docs/configuration.md) for supported actions and settings.
 
@@ -81,7 +81,6 @@ You can also disable hardware you do not own. See the [configuration guide](docs
 
 | Version | Planned improvement |
 | --- | --- |
-| v0.5.0 | Automatic startup and installation improvements |
 | v0.6.0 | Control profiles and RGB feedback |
 | v0.7.0 | Graphical configuration interface |
 | v1.0.0 | Stable, documented release |
@@ -92,6 +91,7 @@ Gamepad support is a future possibility, not a feature of the current version.
 
 - [Hardware and wiring](docs/wiring.md)
 - [Installation and troubleshooting](docs/installation.md)
+- [Automatic startup and service management](docs/service.md)
 - [Customize your controls](docs/configuration.md)
 - [Version history](CHANGELOG.md)
 

@@ -1,5 +1,7 @@
 """Pi-Deck-Input: coordinate M5Stack hardware and native Linux input."""
 import time
+import signal
+from threading import Event
 from smbus2 import SMBus
 from evdev import UInput
 from drivers import joystick2, scroll, pbhub
@@ -9,7 +11,7 @@ from core.pointer import Pointer, Wheel
 from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.4.2'
+VERSION = '0.5.0'
 
 
 class Controller:
@@ -84,7 +86,8 @@ class Controller:
         self.output.flush()
 
 
-def main():
+def main(stop=None):
+    stop = Event() if stop is None else stop
     s.apply()
     print(f'Pi-Deck-Input v{VERSION}')
     for name, enabled in (('Joystick2', s.JOY_ENABLED),
@@ -101,20 +104,24 @@ def main():
         try:
             controller.start()
             last_time = time.monotonic()
-            while True:
+            while not stop.is_set():
                 now = time.monotonic()
                 dt = min(now - last_time, 0.05)
                 last_time = now
                 controller.tick(now, dt)
-                time.sleep(1 / s.POLL_RATE)
+                stop.wait(1 / s.POLL_RATE)
         finally:
             controller.output.close()
 
 
 if __name__ == '__main__':
+    stop = Event()
+    signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
     try:
-        main()
+        main(stop)
+        print('Pi-Deck-Input stopped.')
     except s.ConfigError as exc:
-        raise SystemExit(f'Configuration error: {exc}')
+        print(f'Configuration error: {exc}', flush=True)
+        raise SystemExit(2)
     except KeyboardInterrupt:
         print('\nPi-Deck-Input stopped.')
