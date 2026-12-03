@@ -1,6 +1,6 @@
 """Debounce physical switches independently of Linux input events."""
 import time
-from core.settings import BUTTON_DEBOUNCE
+from core import settings as s
 
 
 class Button:
@@ -15,9 +15,10 @@ class Button:
             self.raw_state = pressed
             self.changed_at = now
         if (self.raw_state != self.state
-                and now - self.changed_at >= BUTTON_DEBOUNCE):
+                and now - self.changed_at >= s.BUTTON_DEBOUNCE):
             self.state = self.raw_state
-            print(self.name + ':', 'PRESSED' if self.state else 'RELEASED')
+            if s.DEBUG:
+                print(self.name + ':', 'PRESSED' if self.state else 'RELEASED')
             return True
         return False
 

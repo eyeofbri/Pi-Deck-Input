@@ -1,0 +1,34 @@
+# Pi-Deck-Input defaults. Put personal changes in config.local.toml.
+[general]
+i2c_bus = 1
+poll_rate = 100
+# Show physical button transitions when true.
+debug = false
+
+[joystick]
+enabled = true
+address = 0x63
+center_x = 118
+center_y = 128
+min_value = 0
+max_value = 254
+invert_x = true
+invert_y = true
+dead_zone = 12
+max_speed = 1000
+response_curve = 2.0
+
+[scroll]
+enabled = true
+address = 0x40
+invert = true
+sensitivity = 1.0
+
+[pbhub]
+enabled = true
+address = 0x61
+dual_l_channel = 0
+dual_r_channel = 1
+
+[buttons]
+debounce = 0.03
