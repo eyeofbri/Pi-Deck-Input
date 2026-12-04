@@ -4,7 +4,7 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Early development. Version 0.4.2 passed hardware testing on Raspberry Pi 4 with Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). Version 0.5.0 adds automatic startup and is awaiting boot and installation testing.
+**Project status:** Early development. Version 0.5.0 passed hardware, installation and reboot testing on Raspberry Pi 4 with Raspberry Pi OS (64-bit, Debian 13 Trixie, Wayland/Labwc). Version 0.6.0 adds optional profiles and RGB feedback; physical testing is pending.
 
 ## What can it do?
 
@@ -77,11 +77,42 @@ This slows the pointer and changes the right buttons to Undo and Save. Restart t
 
 You can also disable hardware you do not own. See the [configuration guide](docs/configuration.md) for supported actions and settings.
 
+## Switch between control layouts
+
+Profiles let you keep different button layouts for desktop work, creative applications and media. By default, nothing changes: your existing desktop mapping remains active.
+
+To try profile switching, add this to your personal settings:
+
+```toml
+[profiles]
+switch_button = "dual_r_blue"
+rgb_enabled = true
+```
+
+Restart the service. Press and release the right blue button to cycle through Desktop, Creative and Media. The Scroll LED indicates the current profile. The selected switch button replaces its normal action in every profile. See the [profiles guide](docs/profiles.md) for customization and colors.
+
+## Manual testing
+
+If the installed service is running, stop it before testing code from your Git checkout:
+
+```bash
+sudo systemctl stop pi-deck-input
+cd ~/Pi-Deck-Input
+sudo python3 main.py
+```
+
+When finished, press Ctrl+C to stop the manual driver, then run:
+
+```bash
+sudo systemctl start pi-deck-input
+```
+
+This restores the installed background service, so your controls keep working after closing the terminal. Do not run the manual driver and the service at the same time. They would compete for hardware readings and generate duplicate input.
+
 ## What's next?
 
 | Version | Planned improvement |
 | --- | --- |
-| v0.6.0 | Control profiles and RGB feedback |
 | v0.7.0 | Graphical configuration interface |
 | v1.0.0 | Stable, documented release |
 

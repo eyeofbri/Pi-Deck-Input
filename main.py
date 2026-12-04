@@ -7,17 +7,19 @@ from evdev import UInput
 from drivers import joystick2, scroll, pbhub
 from core import settings as s
 from core.buttons import Button
+from core.profiles import Profiles
 from core.pointer import Pointer, Wheel
 from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 
 
 class Controller:
     def __init__(self, bus, mouse, keyboard):
         self.bus = bus
         self.output = Output(mouse, keyboard)
+        self.profiles = Profiles(self.output)
         self.pointer = Pointer()
         self.wheel = Wheel()
         self.joy = Button('Joystick')
@@ -81,8 +83,12 @@ class Controller:
                 for button, pressed in zip(self.hub, readings):
                     button.update(pressed, now)
 
-        self.output.buttons([self.joy.state, self.scroll.state] +
-                            [button.state for button in self.hub])
+        buttons = [self.joy, self.scroll] + self.hub
+        switch = self.profiles.switch
+        switch_online = switch is None or self.online[
+            'Joystick' if switch == 0 else 'Scroll' if switch == 1 else 'PbHub']
+        self.profiles.update(buttons, switch_online)
+        self.profiles.feedback(self.bus, self.online['Scroll'], now)
         self.output.flush()
 
 
@@ -93,9 +99,6 @@ def main(stop=None):
     for name, enabled in (('Joystick2', s.JOY_ENABLED),
                           ('Unit Scroll', s.SCROLL_ENABLED), ('PbHub', s.HUB_ENABLED)):
         print(f'{name}: {"enabled" if enabled else "disabled"}')
-    from core.actions import NAMES
-    for name in NAMES:
-        print(f'{name}: {getattr(s, "MAP_"+name.upper())}')
     print('Virtual mouse and keyboard enabled\nPress Ctrl+C to stop.\n')
     with SMBus(s.BUS) as bus, UInput(MOUSE_CAPABILITIES,
             name='Pi-Deck-Input Mouse') as mouse, UInput(KEYBOARD_CAPABILITIES,
@@ -112,6 +115,7 @@ def main(stop=None):
                 stop.wait(1 / s.POLL_RATE)
         finally:
             controller.output.close()
+            controller.profiles.close(bus)
 
 
 if __name__ == '__main__':

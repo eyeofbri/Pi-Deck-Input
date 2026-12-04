@@ -85,3 +85,7 @@ dual_l_blue = "right_click"
 ```
 
 Restart after editing. To restore defaults, move your local file out of the project directory.
+
+## Control profiles
+
+See the [profiles guide](profiles.md) for alternate layouts, selecting a startup profile, physical switching and optional RGB feedback.

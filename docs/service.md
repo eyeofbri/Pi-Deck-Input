@@ -56,7 +56,13 @@ cd ~/Pi-Deck-Input
 sudo python3 main.py
 ```
 
-The manual driver uses the checkout's configuration. To test the exact installed configuration manually instead, run `sudo python3 /opt/pi-deck-input/main.py` while the service is stopped. Stop the manual driver with Ctrl+C before restarting the service. Do not run both copies together: they compete for encoder readings and generate duplicate input.
+The manual driver uses the checkout's configuration. To test the exact installed configuration manually instead, run `sudo python3 /opt/pi-deck-input/main.py` while the service is stopped. Stop the manual driver with Ctrl+C, then restore the installed service:
+
+```bash
+sudo systemctl start pi-deck-input
+```
+
+This restores the background controls. Do not run both copies together: they compete for encoder readings and generate duplicate input.
 
 ## Remove
 
@@ -74,4 +80,4 @@ This stops and disables the service, removes its installed runtime files and its
 - Running but no input: stop the service before scanning I2C or running hardware diagnostics. Check wiring with power disconnected.
 - Reboot test fails: inspect `sudo journalctl -b -u pi-deck-input --no-pager`.
 
-The current installer is intended for Raspberry Pi OS with systemd, APT and Python 3.11+. Real installation and boot testing are pending for v0.5.0.
+The current installer is intended for Raspberry Pi OS with systemd, APT and Python 3.11+. Installation and boot testing passed for v0.5.0 on Raspberry Pi OS Trixie.

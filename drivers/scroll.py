@@ -9,3 +9,8 @@ def read_delta(bus):
 
 def read_button(bus):
     return bus.read_byte_data(s.SCROLL_ADDRESS, 0x20) == 0
+
+
+def set_rgb(bus, color):
+    """Set the single LED: index, red, green, blue (register 0x30)."""
+    bus.write_i2c_block_data(s.SCROLL_ADDRESS, 0x30, [0, *color])

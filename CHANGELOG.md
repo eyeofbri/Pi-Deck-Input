@@ -2,13 +2,22 @@
 
 Development milestones are listed below. Earlier versions were tested locally and may not have separate Git tags or releases.
 
-## v0.5.0 — Automatic startup (development)
+## v0.6.0 — Control profiles and RGB feedback (development)
+
+- Added Desktop, Creative and Media button layouts with configurable mappings.
+- Added optional hardware profile cycling and optional Scroll LED profile colors.
+- Profile switching waits for all buttons to be released; disconnects cancel pending switch presses on the switch device.
+- Existing desktop mappings remain unchanged by default.
+- README now explains restarting the installed service after manual testing.
+- Passed 33 simulated tests; physical profile and LED testing pending.
+
+## v0.5.0 — Automatic startup
 
 - Added installer, uninstaller, systemd service and persistent uinput loading.
 - Runs an installed copy under a restricted, non-root service identity.
 - Preserves personal configuration in `/etc/pi-deck-input` across updates and uninstall.
 - Added graceful SIGTERM shutdown and configuration-error restart prevention.
-- Passed 25 simulated tests; installation, reboot and real service testing pending.
+- Passed 25 automated tests and all 20 acceptance checks, including installation, reboot and non-root service operation.
 
 ## v0.4.2 — Customizable buttons
 

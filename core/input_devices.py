@@ -18,9 +18,13 @@ class Output:
         self.states = {code: False for code in MOUSE_CAPABILITIES[e.EV_KEY]}
         self.held_keys = set()
         self.previous = [False] * len(NAMES)
-        self.actions = [(kind, tuple(getattr(e, name) for name in names))
-                        for kind, names in (parse(getattr(s, 'MAP_'+n.upper())) for n in NAMES)]
+        self.set_mapping([getattr(s, 'MAP_'+n.upper()) for n in NAMES])
         self.pending = False
+
+    def set_mapping(self, actions):
+        # Caller changes profiles only when all physical buttons are released.
+        self.actions = [(kind, tuple(getattr(e, name) for name in names))
+                        for kind, names in map(parse, actions)]
 
     def move(self, dx, dy):
         if dx or dy:

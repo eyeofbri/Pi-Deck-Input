@@ -1,7 +1,7 @@
 """Validated TOML settings, loaded once before starting hardware."""
 from pathlib import Path
 import tomllib
-from core.actions import DEFAULT_MAPPING, parse
+from core.actions import DEFAULT_MAPPING, NAMES, parse
 
 ROOT = Path(__file__).resolve().parents[1]
 # Each entry: runtime name, default, minimum, maximum.
@@ -42,6 +42,21 @@ SCHEMA = {
     'mapping': {name: ('MAP_'+name.upper(), action, None, None)
                 for name, action in DEFAULT_MAPPING.items()},
 }
+# Profiles only change button actions. Hardware/calibration stay global.
+PROFILE_NAMES = ('desktop', 'creative', 'media')
+SCHEMA['profiles'] = {
+    'active': ('ACTIVE_PROFILE', 'desktop', None, None),
+    'switch_button': ('PROFILE_SWITCH', 'none', None, None),
+    'rgb_enabled': ('PROFILE_RGB', False, None, None),
+}
+for profile, actions in {
+    'creative': ('middle_click', 'left_click', 'left_click', 'right_click', 'ctrl+z', 'ctrl+s'),
+    'media': ('middle_click', 'space', 'left_click', 'right_click', 'volume_down', 'volume_up'),
+}.items():
+    SCHEMA['profile_' + profile] = {
+        name: (profile.upper() + '_' + name.upper(), action, None, None)
+        for name, action in zip(NAMES, actions)
+    }
 DEFAULTS = {name: default for section in SCHEMA.values()
             for name, default, low, high in section.values()}
 globals().update(DEFAULTS)
@@ -73,7 +88,14 @@ def load(root=ROOT):
                 name, default, low, high = SCHEMA[section][key]
                 if type(default) is str:
                     try:
-                        parse(value)
+                        if name == 'ACTIVE_PROFILE':
+                            if value not in PROFILE_NAMES:
+                                raise ValueError('expected desktop, creative or media')
+                        elif name == 'PROFILE_SWITCH':
+                            if value not in ('none', *NAMES):
+                                raise ValueError('expected none or a physical button name')
+                        else:
+                            parse(value)
                     except ValueError as exc:
                         raise ConfigError(f'{label}: {exc}') from exc
                     valid = True
@@ -98,6 +120,14 @@ def load(root=ROOT):
         ('HUB_ENABLED','HUB_ADDRESS')) if values[enabled]]
     if len(addresses) != len(set(addresses)):
         raise ConfigError('Enabled devices must have different I2C addresses')
+    switch = values['PROFILE_SWITCH']
+    enabled = {'joystick': values['JOY_ENABLED'], 'scroll': values['SCROLL_ENABLED'],
+               'dual_l_red': values['HUB_ENABLED'] and values['DUAL_L_ENABLED'],
+               'dual_l_blue': values['HUB_ENABLED'] and values['DUAL_L_ENABLED'],
+               'dual_r_red': values['HUB_ENABLED'] and values['DUAL_R_ENABLED'],
+               'dual_r_blue': values['HUB_ENABLED'] and values['DUAL_R_ENABLED']}
+    if switch != 'none' and not enabled[switch]:
+        raise ConfigError('profiles.switch_button: selected button is disabled')
     return values
 
 
