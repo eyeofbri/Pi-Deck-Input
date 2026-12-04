@@ -2,6 +2,7 @@
 from core import settings as s
 from core.actions import NAMES
 from drivers import scroll
+from core.chord import Chord
 
 COLORS = {'desktop': (0, 24, 0), 'creative': (24, 0, 24), 'media': (0, 12, 32), 'custom': (32, 20, 0)}
 
@@ -11,6 +12,9 @@ class Profiles:
         self.output = output
         self.active = s.ACTIVE_PROFILE
         self.switch = NAMES.index(s.PROFILE_SWITCH) if s.PROFILE_SWITCH != 'none' else None
+        self.pending = None
+        chord = s.PROFILE_CHORD
+        self.chord = None if chord == "none" else Chord((0 if chord.startswith("joystick") else 1, *( (2,3) if chord.endswith("_l") else (4,5))))
         self.armed = False
         self.seen_release = False
         self.led = None
@@ -27,23 +31,31 @@ class Profiles:
         for i, name in enumerate(NAMES):
             print(f'{name}: {"cycle profile" if i == self.switch else actions[i]}')
 
-    def update(self, buttons, switch_online):
+    def request_next(self):
+        base = self.pending or self.active
+        self.pending = s.PROFILE_NAMES[(s.PROFILE_NAMES.index(base) + 1) % len(s.PROFILE_NAMES)]
+
+    def update(self, buttons, switch_online, now=0, online=None):
         states = [b.state for b in buttons]
-        if self.switch is None:
-            self.output.buttons(states)
-            return
-        b = buttons[self.switch]
-        # Don't cycle because of a disconnect or a button held during startup.
-        if not switch_online:
-            self.armed = self.seen_release = False
-        elif not b.raw_state and not b.state:
-            self.seen_release = True
-        elif b.state and self.seen_release:
-            self.armed = True
+        raw = [b.raw_state for b in buttons]
+        if self.chord:
+            connected = online and online['PbHub'] and online['Joystick' if self.chord.indices[0] == 0 else 'Scroll']
+            states, triggered = self.chord.filter(states, raw, now, connected)
+            if triggered: self.request_next()
+        if self.switch is not None:
+            b = buttons[self.switch]
+            if not switch_online:
+                self.armed = self.seen_release = False
+            elif not b.raw_state and not b.state:
+                self.seen_release = True
+            elif b.state and self.seen_release:
+                self.armed = True
+            if self.armed and switch_online and not any(raw) and not any(states):
+                self.armed = False
+                self.request_next()
         self.output.buttons(states)
-        if self.armed and switch_online and not any(x.state or x.raw_state for x in buttons):
-            self.armed = False
-            self.active = s.PROFILE_NAMES[(s.PROFILE_NAMES.index(self.active) + 1) % len(s.PROFILE_NAMES)]
+        if self.pending and not any(raw) and not any(states):
+            self.active, self.pending = self.pending, None
             self.apply()
 
     def feedback(self, bus, online, now):

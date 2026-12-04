@@ -12,3 +12,7 @@ install -m 755 gui/pi-deck-input-admin /usr/local/libexec/pi-deck-input-admin
 install -m 644 gui/pi-deck-input.desktop /usr/local/share/applications/
 install -m 644 assets/pi-deck-input.png /usr/local/share/icons/hicolor/256x256/apps/
 echo 'Open Accessories > Pi-Deck-Input. Enable the tray in System if desired.'
+install -m 755 gui/pi-deck-input-control /usr/local/libexec/pi-deck-input-control
+install -m 644 gui/49-pi-deck-input.rules /etc/polkit-1/rules.d/49-pi-deck-input.rules
+# Explicit opt-in: sudo usermod -aG pi-deck-admin USER, then log out and in.
+echo 'To authorize daily controls: sudo usermod -aG pi-deck-admin YOUR_USERNAME; log out and back in.'

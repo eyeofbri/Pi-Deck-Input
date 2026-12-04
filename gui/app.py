@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from core import settings as s
 from core.actions import NAMES
+from core.live import request
 from gui.config_io import encode, validate
 import gi
 gi.require_version('Gtk','3.0')
@@ -13,9 +14,9 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,0)
+VERSION=(0,7,1)
 def admin(action,text=None):
-    return subprocess.run(['/usr/bin/pkexec','/usr/local/libexec/pi-deck-input-admin',action],input=text or '',text=True,capture_output=True,check=True)
+    return subprocess.run(['/usr/bin/pkexec',('/usr/local/libexec/pi-deck-input-admin' if action=='uninstall' else '/usr/local/libexec/pi-deck-input-control'),action],input=text or '',text=True,capture_output=True,check=True)
 def read():
     return tomllib.loads(CFG.read_text()) if CFG.exists() else {}
 def effective(): return s.load(ROOT)
@@ -40,7 +41,12 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
         self.values=effective(); self.fields=[]
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
-        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); head.pack_start(Gtk.Label(label='PI-DECK / CONTROL CENTER   •   v0.7.0'),False,False,0); outer.pack_start(head,False,False,0)
+        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.1</span>'); head.pack_start(title,False,False,0)
+        self.active=Gtk.Label(label='Profile: —'); head.pack_end(self.active,False,False,0)
+        quick=Gtk.Button(label='Next profile'); quick.connect('clicked',self.next_profile); head.pack_end(quick,False,False,0); outer.pack_start(head,False,False,0)
+        def heading(box,text):
+            if box.get_children(): box.pack_start(Gtk.Separator(),False,False,5)
+            label=Gtk.Label(xalign=0); label.set_markup('<b>'+text+'</b>'); box.pack_start(label,False,False,3)
         book=Gtk.Notebook(); outer.pack_start(book,True,True,0)
         def page(name):
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); box.set_border_width(12); sc=Gtk.ScrolledWindow(); sc.add(box); book.append_page(sc,Gtk.Label(label=name)); return box
@@ -56,23 +62,37 @@ class Window(Gtk.ApplicationWindow):
             else:
                 w=Gtk.SpinButton.new_with_range(lo,hi,1 if isinstance(default,int) else .05); w.set_digits(0 if isinstance(default,int) else 2); w.set_value(value); getter=w.get_value_as_int if isinstance(default,int) else w.get_value
             row.pack_end(w,False,False,0); box.pack_start(row,False,False,0); self.fields.append((section,key,getter,value))
-        p=page('Pointer')
+        p=page('Pointer'); heading(p,'Joystick')
         for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
+        heading(p,'Scroll wheel')
         for key,label in [('sensitivity','Scroll sensitivity'),('invert','Invert scroll'),('enabled','Enable scroll')]: field(p,'scroll',key,label)
         p=page('Buttons'); p.pack_start(Gtk.Label(label='Enter an action such as left_click, ctrl+c, alt+tab or none.',xalign=0),False,False,0)
         for section in ('mapping','profile_creative','profile_media','profile_custom'):
-            p.pack_start(Gtk.Label(label=section.replace('mapping','desktop').replace('profile_','').upper(),xalign=0),False,False,0)
-            for name in NAMES: field(p,section,name,name.replace('_',' ').title())
-        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
+            heading(p,section.replace('mapping','desktop').replace('profile_','').title()+' profile')
+            for name in NAMES:
+                if name in ('scroll','dual_l_red','dual_r_red'): p.pack_start(Gtk.Separator(),False,False,3)
+                field(p,section,name,name.replace('_',' ').title())
+        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
         p=page('System'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
         row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
         self.status=Gtk.Label(xalign=0); p.pack_start(self.status,False,False,0)
+        heading(p,'Service controls'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(3); flow.set_min_children_per_line(1); flow.set_column_spacing(8); flow.set_row_spacing(8); p.pack_start(flow,False,False,0)
         for label,action in [('Start service','start'),('Stop service','stop'),('Restart service','restart')]:
-            b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); p.pack_start(b,False,False,0)
-        b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); p.pack_start(b,False,False,0)
-        b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); p.pack_start(b,False,False,0)
+            b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); flow.add(b)
+        heading(p,'Application management'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); p.pack_start(flow,False,False,0)
+        b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); flow.add(b)
+        b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); flow.add(b)
+        p=page('About'); heading(p,'Pi-Deck-Input'); p.pack_start(Gtk.Label(label='Developed by eyeofbri',xalign=0),False,False,0); p.pack_start(Gtk.LinkButton.new_with_label('https://github.com/eyeofbri/Pi-Deck-Input','GitHub repository: eyeofbri/Pi-Deck-Input'),False,False,0); p.pack_start(Gtk.LinkButton.new_with_label('https://github.com/eyeofbri','GitHub profile: eyeofbri'),False,False,0)
         b=Gtk.Button(label='Apply settings & restart service'); b.connect('clicked',self.apply); outer.pack_end(b,False,False,0)
-        self.refresh(); self.show_all()
+        self.refresh(); self.show_all(); self.timer=GLib.timeout_add_seconds(2,self.refresh_profile); self.connect("destroy",lambda *_:GLib.source_remove(self.timer)); self.refresh_profile()
+    def refresh_profile(self):
+        try:
+            result=request("status"); self.active.set_text("Profile: "+result["active"].title()+(" → "+result["pending"].title() if result["pending"] else ""))
+        except (OSError,ValueError): self.active.set_text("Profile: unavailable")
+        return True
+    def next_profile(self,_):
+        try: request("next"); self.refresh_profile()
+        except (OSError,ValueError) as e: dialog(self,"Live control unavailable: "+str(e),True)
     def refresh(self):
         result=subprocess.run(['/usr/bin/systemctl','is-active','pi-deck-input'],capture_output=True,text=True); self.status.set_text('Driver service: '+result.stdout.strip())
     def service(self,action):
@@ -89,10 +109,10 @@ class Window(Gtk.ApplicationWindow):
         b.set_sensitive(False)
         def work():
             try:
-                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.0'})
+                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.1'})
                 with urllib.request.urlopen(req,timeout=12) as r: releases=json.load(r)
                 tags=[(tuple(map(int,m.groups())),x['tag_name']) for x in releases if not x.get('draft') and (m:=re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)',x.get('tag_name','')))]
-                latest=max(tags,default=(VERSION,'v0.7.0'))
+                latest=max(tags,default=(VERSION,'v0.7.1'))
                 def done():
                     b.set_sensitive(True)
                     if latest[0]>VERSION:
@@ -125,17 +145,15 @@ def tray():
     if not tray_enabled(): return
     gi.require_version('AyatanaAppIndicator3','0.1')
     from gi.repository import AyatanaAppIndicator3 as Indicator
-    ind=Indicator.Indicator.new('pi-deck-input',ICON,Indicator.IndicatorCategory.APPLICATION_STATUS); ind.set_status(Indicator.IndicatorStatus.ACTIVE)
+    ind=Indicator.Indicator.new('pi-deck-input','pi-deck-input',Indicator.IndicatorCategory.APPLICATION_STATUS)
     menu=Gtk.Menu()
     def cycle(_):
         try:
-            data=read(); current=effective()['ACTIVE_PROFILE']; nxt=s.PROFILE_NAMES[(s.PROFILE_NAMES.index(current)+1)%len(s.PROFILE_NAMES)]
-            if confirm(None,f'Switch startup profile to {nxt.title()} and restart driver?'):
-                data.setdefault('profiles',{})['active']=nxt; save(data)
+            request('next')
         except Exception as e: dialog(None,failure(e),True)
-    for label,callback in [('Next startup profile',cycle),('Open Control Center',lambda _:subprocess.Popen([sys.executable,str(ROOT/'gui/app.py')]))]:
+    for label,callback in [('Next profile',cycle),('Open Control Center',lambda _:subprocess.Popen([sys.executable,str(ROOT/'gui/app.py')]))]:
         item=Gtk.MenuItem(label=label); item.connect('activate',callback); menu.append(item)
-    menu.show_all(); ind.set_menu(menu)
+    menu.show_all(); ind.set_menu(menu); ind.set_status(Indicator.IndicatorStatus.ACTIVE)
     def check():
         if not tray_enabled() or not (ROOT/'gui/app.py').exists(): Gtk.main_quit(); return False
         return True

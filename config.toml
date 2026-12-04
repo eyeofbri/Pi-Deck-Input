@@ -47,6 +47,7 @@ dual_r_blue = "alt+tab"
 [profiles]
 active = "desktop"
 switch_button = "none"
+chord = "none"
 rgb_enabled = false
 
 [profile_creative]

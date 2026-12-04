@@ -47,6 +47,7 @@ PROFILE_NAMES = ('desktop', 'creative', 'media', 'custom')
 SCHEMA['profiles'] = {
     'active': ('ACTIVE_PROFILE', 'desktop', None, None),
     'switch_button': ('PROFILE_SWITCH', 'none', None, None),
+    'chord': ('PROFILE_CHORD', 'none', None, None),
     'rgb_enabled': ('PROFILE_RGB', False, None, None),
 }
 for profile, actions in {
@@ -92,6 +93,9 @@ def load(root=ROOT):
                         if name == 'ACTIVE_PROFILE':
                             if value not in PROFILE_NAMES:
                                 raise ValueError('expected desktop, creative, media or custom')
+                        elif name == 'PROFILE_CHORD':
+                            if value not in ('none','joystick_l','joystick_r','scroll_l','scroll_r'):
+                                raise ValueError('invalid profile chord')
                         elif name == 'PROFILE_SWITCH':
                             if value not in ('none', *NAMES):
                                 raise ValueError('expected none or a physical button name')
@@ -129,6 +133,12 @@ def load(root=ROOT):
                'dual_r_blue': values['HUB_ENABLED'] and values['DUAL_R_ENABLED']}
     if switch != 'none' and not enabled[switch]:
         raise ConfigError('profiles.switch_button: selected button is disabled')
+    chord = values["PROFILE_CHORD"]
+    if chord != "none":
+        first, side = chord.split("_")
+        members = (first, "dual_"+side+"_red", "dual_"+side+"_blue")
+        if not all(enabled[n] for n in members) or switch != "none":
+            raise ConfigError("profiles.chord requires enabled buttons and switch_button = none")
     return values
 
 

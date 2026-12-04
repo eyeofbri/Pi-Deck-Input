@@ -7,6 +7,10 @@ StartLimitIntervalSec=0
 Type=simple
 DynamicUser=yes
 User=pi-deck-input
+Group=pi-deck-admin
+RuntimeDirectory=pi-deck-input
+RuntimeDirectoryMode=0750
+Environment=PI_DECK_LIVE=1
 SupplementaryGroups=i2c pi-deck-uinput
 WorkingDirectory=/opt/pi-deck-input
 ExecStart=/usr/bin/python3 -B -u /opt/pi-deck-input/main.py

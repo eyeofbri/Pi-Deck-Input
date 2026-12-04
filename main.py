@@ -1,5 +1,7 @@
 """Pi-Deck-Input: coordinate M5Stack hardware and native Linux input."""
 import time
+import os
+from core.live import Live
 import signal
 from threading import Event
 from smbus2 import SMBus
@@ -12,7 +14,7 @@ from core.pointer import Pointer, Wheel
 from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.7.0'
+VERSION = '0.7.1'
 
 
 class Controller:
@@ -87,7 +89,7 @@ class Controller:
         switch = self.profiles.switch
         switch_online = switch is None or self.online[
             'Joystick' if switch == 0 else 'Scroll' if switch == 1 else 'PbHub']
-        self.profiles.update(buttons, switch_online)
+        self.profiles.update(buttons, switch_online, now, self.online)
         self.profiles.feedback(self.bus, self.online['Scroll'], now)
         self.output.flush()
 
@@ -104,16 +106,21 @@ def main(stop=None):
             name='Pi-Deck-Input Mouse') as mouse, UInput(KEYBOARD_CAPABILITIES,
             name='Pi-Deck-Input Keyboard') as keyboard:
         controller = Controller(bus, mouse, keyboard)
+        live = None
         try:
+            if os.environ.get("PI_DECK_LIVE") == "1":
+                live = Live()
             controller.start()
             last_time = time.monotonic()
             while not stop.is_set():
                 now = time.monotonic()
                 dt = min(now - last_time, 0.05)
                 last_time = now
+                if live: live.poll(controller.profiles)
                 controller.tick(now, dt)
                 stop.wait(1 / s.POLL_RATE)
         finally:
+            if live: live.close()
             controller.output.close()
             controller.profiles.close(bus)
 

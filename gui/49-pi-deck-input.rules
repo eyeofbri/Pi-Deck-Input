@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    if (action.id == 'org.freedesktop.policykit.exec' &&
+        action.lookup('program') == '/usr/local/libexec/pi-deck-input-control' &&
+        subject.local && subject.active && subject.isInGroup('pi-deck-admin')) {
+        return polkit.Result.YES;
+    }
+});

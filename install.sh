@@ -46,6 +46,7 @@ bus=$(cd "$stage" && /usr/bin/python3 -B -c 'from core.settings import load; pri
 [[ -c /dev/i2c-$bus ]] || { echo "Missing /dev/i2c-$bus. Enable I2C via sudo raspi-config and reboot." >&2; exit 1; }
 modprobe uinput
 [[ -c /dev/uinput ]] || { echo 'Missing /dev/uinput after modprobe.' >&2; exit 1; }
+getent group pi-deck-admin >/dev/null || groupadd --system pi-deck-admin
 getent group pi-deck-uinput >/dev/null || groupadd --system pi-deck-uinput
 install -m 644 systemd/99-pi-deck-input.rules /etc/udev/rules.d/99-pi-deck-input.rules
 install -m 644 systemd/pi-deck-input.conf /etc/modules-load.d/pi-deck-input.conf

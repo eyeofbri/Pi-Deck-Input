@@ -1,0 +1,3 @@
+#!/bin/sh
+case "$1" in save|start|stop|restart) ;; *) exit 2;; esac
+exec /usr/bin/python3 -I /opt/pi-deck-input/gui/admin.py "$@"

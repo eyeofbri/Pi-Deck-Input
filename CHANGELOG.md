@@ -1,5 +1,13 @@
 # v0.7.0 — Control Center
 
+## v0.7.1 — Live profiles and desktop integration
+
+- Added local live profile control and optional three-button chords.
+- Added opt-in restricted password-free daily controls.
+- Refined GUI headings, grouped controls, About tab and README icon placement.
+- Adjusted tray icon lookup and registration order.
+- Physical testing pending.
+
 - Optional GTK3 configuration GUI and Accessories launcher.
 - Optional tray menu and Custom profile with gold LED.
 - Release checker, authenticated configuration and service controls, uninstall.

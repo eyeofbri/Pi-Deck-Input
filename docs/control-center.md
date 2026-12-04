@@ -14,3 +14,13 @@ From a terminal inside the desktop session (not sudo):
 ```
 
 These enable/disable the autostart entry and current tray process. If the session does not process XDG autostart, launch `--tray` from the desktop session or configure labwc autostart. Check for updates queries GitHub, including prereleases, and opens the release page for review/download. Installation remains the reviewed checkout workflow (`git pull --ff-only`, `sudo bash install.sh`). No downloaded code is automatically executed as root. Uninstall removes installed driver and GUI, retains personal configuration, checkout and dependencies. If uninstalling via terminal, disable tray first as your desktop user.
+
+### v0.7.1: live profiles and authorization
+
+After installing, explicitly authorize your desktop account with `sudo usermod -aG pi-deck-admin YOUR_USERNAME`, then log out and back in. Members of this group can access the local profile socket and, from an active local session, save configuration and manage only the Pi-Deck-Input service without authentication. Uninstall still requires administrator authentication. Remove membership with `sudo gpasswd -d YOUR_USERNAME pi-deck-admin` and log out/in.
+
+The header's Next profile button and tray menu change the active profile without changing the startup profile or restarting the service. A pending change waits until physical buttons are released. Live controls are available for the installed service, not manual driver runs.
+
+In Profiles, set Physical switch button to None before choosing a three-button chord (Joystick or Scroll press plus both buttons on Dual L or Dual R). Press all three within 250 ms and release them to cycle. Individual participating buttons may have up to 250 ms of extra latency when held, and quick taps are replayed on release. Other buttons are unaffected. The chord is off by default.
+
+If the tray remains invisible, disable and enable it from the local desktop and inspect registration with `busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems`. The themed icon and activation order have been adjusted; panel compatibility still requires testing.
