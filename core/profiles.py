@@ -14,7 +14,9 @@ class Profiles:
         self.switch = NAMES.index(s.PROFILE_SWITCH) if s.PROFILE_SWITCH != 'none' else None
         self.pending = None
         chord = s.PROFILE_CHORD
-        self.chord = None if chord == "none" else Chord((0 if chord.startswith("joystick") else 1, *( (2,3) if chord.endswith("_l") else (4,5))))
+        self.chord = None if chord == "none" else Chord((0 if chord.startswith("joystick") else 1, *( (2,3) if chord.endswith("_l") else (4,5))), s.PROFILE_CHORD_WINDOW / 1000, s.DEBUG)
+        if self.chord:
+            print(f"Profile chord: {chord} ({s.PROFILE_CHORD_WINDOW} ms)")
         self.armed = False
         self.seen_release = False
         self.led = None

@@ -1,7 +1,9 @@
-"""Optional three-button chord: buffer participating buttons for 250 ms."""
+"""Optional three-button chord: buffer participating buttons for a configurable interval."""
 class Chord:
-    def __init__(self, indices):
+    def __init__(self, indices, window=.25, debug=False):
         self.indices = indices
+        self.window = window
+        self.debug = debug
         self.phase = 'idle'
         self.deadline = 0
         self.seen = set()
@@ -21,12 +23,14 @@ class Chord:
             for i in self.indices: out[i] = False
             return out, False
         if self.phase == 'idle' and held:
-            self.phase = 'waiting'; self.deadline = now + .25; self.seen = set()
+            self.phase = 'waiting'; self.deadline = now + self.window; self.seen = set()
         if self.phase == 'waiting':
             self.seen.update(held)
             if len(held) == len(self.indices) and now <= self.deadline:
                 self.phase = 'consumed'
+                if self.debug: print('Profile chord: recognized; release all three buttons')
             elif now >= self.deadline or (not any_raw and not held):
+                if self.debug: print('Profile chord: incomplete; normal actions restored')
                 self.phase = 'normal' if held or any_raw else 'idle'
                 for i in self.seen: out[i] = True
                 self.seen.clear()

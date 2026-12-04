@@ -48,3 +48,39 @@ class LiveTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'config.local.toml'; p.write_text('[profiles]\nchord="joystick_r"\nswitch_button="scroll"')
             with self.assertRaises(s.ConfigError): s.load(d)
+
+    def test_all_four_chords_staggered_through_controller(self):
+        for name,anchor,side in [('joystick_l',(0x63,0x20),0x40),('joystick_r',(0x63,0x20),0x50),('scroll_l',(0x40,0x20),0x40),('scroll_r',(0x40,0x20),0x50)]:
+            with self.subTest(chord=name), patch.object(s,'PROFILE_CHORD',name), patch.object(s,'PROFILE_CHORD_WINDOW',600):
+                f=tc.ControllerTests(); f.setUp()
+                try:
+                    f.tick()
+                    f.bus.pressed.add(anchor)
+                    for _ in range(5): f.tick()
+                    f.bus.pressed.add((0x61,side+5))
+                    for _ in range(5): f.tick()
+                    f.bus.pressed.add((0x61,side+4))
+                    for _ in range(20): f.tick()
+                    self.assertEqual(f.c.profiles.active,'desktop')
+                    f.bus.pressed.clear(); f.tick()
+                    self.assertEqual(f.c.profiles.active,'creative')
+                    self.assertEqual(f.mouse.events,[])
+                    self.assertEqual(f.keyboard.events,[])
+                    f.tick(); self.assertEqual(f.c.profiles.active,'creative')
+                finally: f.doCleanups()
+
+    def test_chord_window_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'config.local.toml'
+            p.write_text('[profiles]\nchord_window_ms=900')
+            self.assertEqual(s.load(d)['PROFILE_CHORD_WINDOW'],900)
+            p.write_text('[profiles]\nchord_window_ms=0')
+            with self.assertRaises(s.ConfigError): s.load(d)
+
+    def test_longer_window_preserves_single_tap(self):
+        c=Chord((0,4,5),.6); idle=[False]*6; c.filter(idle,idle,0,True)
+        held=[True,False,False,False,False,False]
+        self.assertEqual(c.filter(held,held,.1,True),(idle,False))
+        self.assertEqual(c.filter(held,held,.4,True),(idle,False))
+        self.assertEqual(c.filter(idle,idle,.5,True),(held,False))
+        self.assertEqual(c.filter(idle,idle,.51,True),(idle,False))

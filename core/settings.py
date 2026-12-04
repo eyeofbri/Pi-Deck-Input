@@ -48,6 +48,7 @@ SCHEMA['profiles'] = {
     'active': ('ACTIVE_PROFILE', 'desktop', None, None),
     'switch_button': ('PROFILE_SWITCH', 'none', None, None),
     'chord': ('PROFILE_CHORD', 'none', None, None),
+    'chord_window_ms': ('PROFILE_CHORD_WINDOW', 600, 100, 1500),
     'rgb_enabled': ('PROFILE_RGB', False, None, None),
 }
 for profile, actions in {

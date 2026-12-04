@@ -14,7 +14,14 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,1)
+VERSION=(0,7,2)
+CHORD_LABELS = {
+    'none': 'Disabled',
+    'joystick_l': 'Joystick press + Dual L Red & Blue',
+    'joystick_r': 'Joystick press + Dual R Red & Blue',
+    'scroll_l': 'Scroll press + Dual L Red & Blue',
+    'scroll_r': 'Scroll press + Dual R Red & Blue',
+}
 def admin(action,text=None):
     return subprocess.run(['/usr/bin/pkexec',('/usr/local/libexec/pi-deck-input-admin' if action=='uninstall' else '/usr/local/libexec/pi-deck-input-control'),action],input=text or '',text=True,capture_output=True,check=True)
 def read():
@@ -41,7 +48,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
         self.values=effective(); self.fields=[]
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
-        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.1</span>'); head.pack_start(title,False,False,0)
+        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.2</span>'); head.pack_start(title,False,False,0)
         self.active=Gtk.Label(label='Profile: —'); head.pack_end(self.active,False,False,0)
         quick=Gtk.Button(label='Next profile'); quick.connect('clicked',self.next_profile); head.pack_end(quick,False,False,0); outer.pack_start(head,False,False,0)
         def heading(box,text):
@@ -54,7 +61,7 @@ class Window(Gtk.ApplicationWindow):
             runtime,default,lo,hi=s.SCHEMA[section][key]; value=self.values[runtime]
             row=Gtk.Box(spacing=12); row.pack_start(Gtk.Label(label=label,xalign=0),True,True,0)
             if options:
-                w=Gtk.ComboBoxText(); [w.append(x,x.replace('_',' ').title()) for x in options]; w.set_active_id(value); getter=w.get_active_id
+                w=Gtk.ComboBoxText(); [w.append(x, CHORD_LABELS[x] if key == 'chord' else x.replace('_',' ').title()) for x in options]; w.set_active_id(value); getter=w.get_active_id
             elif isinstance(default,bool):
                 w=Gtk.Switch(); w.set_active(value); getter=w.get_active
             elif isinstance(default,str):
@@ -72,7 +79,7 @@ class Window(Gtk.ApplicationWindow):
             for name in NAMES:
                 if name in ('scroll','dual_l_red','dual_r_red'): p.pack_start(Gtk.Separator(),False,False,3)
                 field(p,section,name,name.replace('_',' ').title())
-        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
+        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','chord_window_ms','Chord timing window (ms)'); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
         p=page('System'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
         row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
         self.status=Gtk.Label(xalign=0); p.pack_start(self.status,False,False,0)
@@ -103,16 +110,21 @@ class Window(Gtk.ApplicationWindow):
             data=read()
             for section,key,getter,original in self.fields:
                 if getter()!=original: data.setdefault(section,{})[key]=getter()
-            save(data); self.refresh(); dialog(self,'Settings saved. Driver restarted.'); self.close()
+            save(data)
+            # Refresh baseline only after a successful save, so subsequent edits
+            # (including returning to the original value) are persisted.
+            self.fields = [(section,key,getter,getter()) for section,key,getter,_ in self.fields]
+            self.refresh(); self.refresh_profile()
+            dialog(self,'Settings saved. Driver restarted.')
         except Exception as e: dialog(self,failure(e),True)
     def check(self,b):
         b.set_sensitive(False)
         def work():
             try:
-                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.1'})
+                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.2'})
                 with urllib.request.urlopen(req,timeout=12) as r: releases=json.load(r)
                 tags=[(tuple(map(int,m.groups())),x['tag_name']) for x in releases if not x.get('draft') and (m:=re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)',x.get('tag_name','')))]
-                latest=max(tags,default=(VERSION,'v0.7.1'))
+                latest=max(tags,default=(VERSION,'v0.7.2'))
                 def done():
                     b.set_sensitive(True)
                     if latest[0]>VERSION:
