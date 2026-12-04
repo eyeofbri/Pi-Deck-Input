@@ -64,3 +64,11 @@ dual_l_red = "left_click"
 dual_l_blue = "right_click"
 dual_r_red = "volume_down"
 dual_r_blue = "volume_up"
+
+[profile_custom]
+joystick = "middle_click"
+scroll = "left_click"
+dual_l_red = "left_click"
+dual_l_blue = "right_click"
+dual_r_red = "escape"
+dual_r_blue = "alt+tab"

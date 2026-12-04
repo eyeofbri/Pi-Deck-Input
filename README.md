@@ -89,7 +89,13 @@ switch_button = "dual_r_blue"
 rgb_enabled = true
 ```
 
-Restart the service. Press and release the right blue button to cycle through Desktop, Creative and Media. The Scroll LED indicates the current profile. The selected switch button replaces its normal action in every profile. See the [profiles guide](docs/profiles.md) for customization and colors.
+Restart the service. Press and release the right blue button to cycle through Desktop, Creative, Media and Custom. The Scroll LED indicates the current profile. The selected switch button replaces its normal action in every profile. See the [profiles guide](docs/profiles.md) for customization and colors.
+
+## Graphical Control Center
+
+![Pi-Deck-Input](assets/pi-deck-input.png)
+
+After installing the driver, run `sudo bash install-gui.sh` to install the optional desktop application. Open **Accessories > Pi-Deck-Input** from the application menu. The System tab enables the optional tray menu, checks GitHub releases and provides service controls and uninstall. See [Control Center](docs/control-center.md).
 
 ## Manual testing
 
@@ -113,7 +119,7 @@ This restores the installed background service, so your controls keep working af
 
 | Version | Planned improvement |
 | --- | --- |
-| v0.7.0 | Graphical configuration interface |
+| v0.7.x | GUI and desktop integration refinements |
 | v1.0.0 | Stable, documented release |
 
 Gamepad support is a future possibility, not a feature of the current version.

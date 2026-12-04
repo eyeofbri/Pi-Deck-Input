@@ -43,13 +43,14 @@ SCHEMA = {
                 for name, action in DEFAULT_MAPPING.items()},
 }
 # Profiles only change button actions. Hardware/calibration stay global.
-PROFILE_NAMES = ('desktop', 'creative', 'media')
+PROFILE_NAMES = ('desktop', 'creative', 'media', 'custom')
 SCHEMA['profiles'] = {
     'active': ('ACTIVE_PROFILE', 'desktop', None, None),
     'switch_button': ('PROFILE_SWITCH', 'none', None, None),
     'rgb_enabled': ('PROFILE_RGB', False, None, None),
 }
 for profile, actions in {
+    'custom': tuple(DEFAULT_MAPPING.values()),
     'creative': ('middle_click', 'left_click', 'left_click', 'right_click', 'ctrl+z', 'ctrl+s'),
     'media': ('middle_click', 'space', 'left_click', 'right_click', 'volume_down', 'volume_up'),
 }.items():
@@ -90,7 +91,7 @@ def load(root=ROOT):
                     try:
                         if name == 'ACTIVE_PROFILE':
                             if value not in PROFILE_NAMES:
-                                raise ValueError('expected desktop, creative or media')
+                                raise ValueError('expected desktop, creative, media or custom')
                         elif name == 'PROFILE_SWITCH':
                             if value not in ('none', *NAMES):
                                 raise ValueError('expected none or a physical button name')

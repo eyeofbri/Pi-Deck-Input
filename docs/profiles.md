@@ -56,3 +56,7 @@ dual_r_blue = "ctrl+v"
 Use `[profile_media]` to change Media. Use `[mapping]` to change Desktop. See [configuration](configuration.md) for action names. A reserved switch button takes precedence over the mapping. The example above assumes neither button is reserved for switching.
 
 For an installed driver, apply changes using `sudo systemctl restart pi-deck-input`. For manual testing, stop and rerun the program. Do not run the service and manual driver together.
+
+## Custom profile (v0.7.0)
+
+Select `active = "custom"` under `[profiles]`. Customize all six buttons under `[profile_custom]`. The Custom profile is included after Media in physical cycling, and uses a dim gold RGB indicator.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pi-Deck-Input
+Comment=Configure Cyberdeck controls
+Exec=/usr/bin/python3 /opt/pi-deck-input/gui/app.py
+Icon=pi-deck-input
+Terminal=false
+Categories=Utility;
+StartupNotify=true

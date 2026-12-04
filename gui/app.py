@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""GTK3 control center, running as the desktop user."""
+import sys, os, subprocess, tomllib, json, urllib.request, threading, re
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from core import settings as s
+from core.actions import NAMES
+from gui.config_io import encode, validate
+import gi
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk, GLib, Gio, GdkPixbuf
+CFG=Path('/etc/pi-deck-input/config.local.toml')
+AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
+ICON=str(ROOT/'assets/pi-deck-input.png')
+VERSION=(0,7,0)
+def admin(action,text=None):
+    return subprocess.run(['/usr/bin/pkexec','/usr/local/libexec/pi-deck-input-admin',action],input=text or '',text=True,capture_output=True,check=True)
+def read():
+    return tomllib.loads(CFG.read_text()) if CFG.exists() else {}
+def effective(): return s.load(ROOT)
+def tray_enabled(): return AUTO.exists()
+def set_tray(enabled):
+    if enabled:
+        AUTO.parent.mkdir(parents=True,exist_ok=True); AUTO.write_bytes((ROOT/'gui/pi-deck-input-tray.desktop').read_bytes())
+        subprocess.Popen([sys.executable,str(ROOT/'gui/app.py'),'--tray'])
+    else: AUTO.unlink(missing_ok=True)
+def dialog(parent,message,error=False):
+    d=Gtk.MessageDialog(transient_for=parent,modal=bool(parent),message_type=Gtk.MessageType.ERROR if error else Gtk.MessageType.INFO,buttons=Gtk.ButtonsType.OK,text=message); d.run(); d.destroy()
+def confirm(parent,message):
+    d=Gtk.MessageDialog(transient_for=parent,modal=bool(parent),message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=message); result=d.run(); d.destroy(); return result==Gtk.ResponseType.OK
+
+def save(data):
+    text=encode(data); validate(text,ROOT); admin('save',text)
+
+def failure(exc): return getattr(exc,'stderr',None) or str(exc)
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self,app):
+        super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
+        self.values=effective(); self.fields=[]
+        outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
+        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); head.pack_start(Gtk.Label(label='PI-DECK / CONTROL CENTER   •   v0.7.0'),False,False,0); outer.pack_start(head,False,False,0)
+        book=Gtk.Notebook(); outer.pack_start(book,True,True,0)
+        def page(name):
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); box.set_border_width(12); sc=Gtk.ScrolledWindow(); sc.add(box); book.append_page(sc,Gtk.Label(label=name)); return box
+        def field(box,section,key,label,options=None):
+            runtime,default,lo,hi=s.SCHEMA[section][key]; value=self.values[runtime]
+            row=Gtk.Box(spacing=12); row.pack_start(Gtk.Label(label=label,xalign=0),True,True,0)
+            if options:
+                w=Gtk.ComboBoxText(); [w.append(x,x.replace('_',' ').title()) for x in options]; w.set_active_id(value); getter=w.get_active_id
+            elif isinstance(default,bool):
+                w=Gtk.Switch(); w.set_active(value); getter=w.get_active
+            elif isinstance(default,str):
+                w=Gtk.Entry(); w.set_text(value); getter=w.get_text
+            else:
+                w=Gtk.SpinButton.new_with_range(lo,hi,1 if isinstance(default,int) else .05); w.set_digits(0 if isinstance(default,int) else 2); w.set_value(value); getter=w.get_value_as_int if isinstance(default,int) else w.get_value
+            row.pack_end(w,False,False,0); box.pack_start(row,False,False,0); self.fields.append((section,key,getter,value))
+        p=page('Pointer')
+        for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
+        for key,label in [('sensitivity','Scroll sensitivity'),('invert','Invert scroll'),('enabled','Enable scroll')]: field(p,'scroll',key,label)
+        p=page('Buttons'); p.pack_start(Gtk.Label(label='Enter an action such as left_click, ctrl+c, alt+tab or none.',xalign=0),False,False,0)
+        for section in ('mapping','profile_creative','profile_media','profile_custom'):
+            p.pack_start(Gtk.Label(label=section.replace('mapping','desktop').replace('profile_','').upper(),xalign=0),False,False,0)
+            for name in NAMES: field(p,section,name,name.replace('_',' ').title())
+        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
+        p=page('System'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
+        row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
+        self.status=Gtk.Label(xalign=0); p.pack_start(self.status,False,False,0)
+        for label,action in [('Start service','start'),('Stop service','stop'),('Restart service','restart')]:
+            b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); p.pack_start(b,False,False,0)
+        b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); p.pack_start(b,False,False,0)
+        b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); p.pack_start(b,False,False,0)
+        b=Gtk.Button(label='Apply settings & restart service'); b.connect('clicked',self.apply); outer.pack_end(b,False,False,0)
+        self.refresh(); self.show_all()
+    def refresh(self):
+        result=subprocess.run(['/usr/bin/systemctl','is-active','pi-deck-input'],capture_output=True,text=True); self.status.set_text('Driver service: '+result.stdout.strip())
+    def service(self,action):
+        try: admin(action); self.refresh()
+        except Exception as e: dialog(self,failure(e),True)
+    def apply(self,_):
+        try:
+            data=read()
+            for section,key,getter,original in self.fields:
+                if getter()!=original: data.setdefault(section,{})[key]=getter()
+            save(data); self.refresh(); dialog(self,'Settings saved. Driver restarted.'); self.close()
+        except Exception as e: dialog(self,failure(e),True)
+    def check(self,b):
+        b.set_sensitive(False)
+        def work():
+            try:
+                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.0'})
+                with urllib.request.urlopen(req,timeout=12) as r: releases=json.load(r)
+                tags=[(tuple(map(int,m.groups())),x['tag_name']) for x in releases if not x.get('draft') and (m:=re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)',x.get('tag_name','')))]
+                latest=max(tags,default=(VERSION,'v0.7.0'))
+                def done():
+                    b.set_sensitive(True)
+                    if latest[0]>VERSION:
+                        if confirm(self,f'{latest[1]} is available. Open GitHub to review and download the release?'): Gio.AppInfo.launch_default_for_uri('https://github.com/eyeofbri/Pi-Deck-Input/releases/tag/'+latest[1],None)
+                    else: dialog(self,'No newer release found.')
+                    return False
+                GLib.idle_add(done)
+            except Exception as e:
+                msg=str(e); GLib.idle_add(lambda:(b.set_sensitive(True),dialog(self,msg,True),False)[-1])
+        threading.Thread(target=work,daemon=True).start()
+    def uninstall(self,_):
+        if confirm(self,'Remove installed driver and graphical tools? Personal settings are retained.'):
+            try: admin('uninstall'); set_tray(False); self.close()
+            except Exception as e: dialog(self,failure(e),True)
+
+class App(Gtk.Application):
+    def __init__(self): super().__init__(application_id='com.eyeofbri.PiDeckInput')
+    def do_activate(self):
+        w=self.get_active_window()
+        if w: w.present()
+        else:
+            try: Window(self)
+            except Exception as e: dialog(None,failure(e),True)
+
+def tray():
+    import fcntl
+    lock= open(Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))/'pi-deck-tray.lock','w')
+    try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: return
+    if not tray_enabled(): return
+    gi.require_version('AyatanaAppIndicator3','0.1')
+    from gi.repository import AyatanaAppIndicator3 as Indicator
+    ind=Indicator.Indicator.new('pi-deck-input',ICON,Indicator.IndicatorCategory.APPLICATION_STATUS); ind.set_status(Indicator.IndicatorStatus.ACTIVE)
+    menu=Gtk.Menu()
+    def cycle(_):
+        try:
+            data=read(); current=effective()['ACTIVE_PROFILE']; nxt=s.PROFILE_NAMES[(s.PROFILE_NAMES.index(current)+1)%len(s.PROFILE_NAMES)]
+            if confirm(None,f'Switch startup profile to {nxt.title()} and restart driver?'):
+                data.setdefault('profiles',{})['active']=nxt; save(data)
+        except Exception as e: dialog(None,failure(e),True)
+    for label,callback in [('Next startup profile',cycle),('Open Control Center',lambda _:subprocess.Popen([sys.executable,str(ROOT/'gui/app.py')]))]:
+        item=Gtk.MenuItem(label=label); item.connect('activate',callback); menu.append(item)
+    menu.show_all(); ind.set_menu(menu)
+    def check():
+        if not tray_enabled() or not (ROOT/'gui/app.py').exists(): Gtk.main_quit(); return False
+        return True
+    GLib.timeout_add_seconds(2,check); Gtk.main()
+if __name__=='__main__':
+    if '--tray-on' in sys.argv: set_tray(True)
+    elif '--tray-off' in sys.argv: set_tray(False)
+    elif '--tray' in sys.argv: tray()
+    else: App().run([sys.argv[0]])

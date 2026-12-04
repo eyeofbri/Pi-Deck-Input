@@ -3,7 +3,7 @@ from core import settings as s
 from core.actions import NAMES
 from drivers import scroll
 
-COLORS = {'desktop': (0, 24, 0), 'creative': (24, 0, 24), 'media': (0, 12, 32)}
+COLORS = {'desktop': (0, 24, 0), 'creative': (24, 0, 24), 'media': (0, 12, 32), 'custom': (32, 20, 0)}
 
 
 class Profiles:

@@ -26,7 +26,7 @@ class ProfileTests(unittest.TestCase):
     def test_cycle_and_wrap(self):
         f = self.fixture(PROFILE_SWITCH='joystick')
         f.tick()
-        for expected in ('creative', 'media', 'desktop'):
+        for expected in ('creative', 'media', 'custom', 'desktop'):
             f.bus.pressed.add((0x63, 0x20)); f.tick(); f.tick()
             self.assertNotEqual(f.c.profiles.active, expected)
             f.bus.pressed.clear(); f.tick()

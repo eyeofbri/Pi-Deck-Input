@@ -17,6 +17,7 @@ udevadm control --reload-rules
 udevadm trigger --action=add --subsystem-match=misc --sysname-match=uinput
 udevadm settle
 systemctl daemon-reload
+rm -f /usr/local/libexec/pi-deck-input-admin /usr/local/share/applications/pi-deck-input.desktop /usr/local/share/icons/hicolor/256x256/apps/pi-deck-input.png
 rm -rf -- /opt/pi-deck-input
 echo 'Removed the service and installed code.'
 echo 'Personal settings retained in /etc/pi-deck-input; checkout, packages, I2C and the dedicated group were left intact.'

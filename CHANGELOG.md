@@ -1,3 +1,10 @@
+# v0.7.0 — Control Center
+
+- Optional GTK3 configuration GUI and Accessories launcher.
+- Optional tray menu and Custom profile with gold LED.
+- Release checker, authenticated configuration and service controls, uninstall.
+- Physical desktop testing pending.
+
 # Changelog
 
 Development milestones are listed below. Earlier versions were tested locally and may not have separate Git tags or releases.

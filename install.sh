@@ -68,3 +68,7 @@ sleep 2
 systemctl is-active --quiet "$unit" || { journalctl -u "$unit" -n 20 --no-pager; exit 1; }
 echo 'Installed and enabled. Check: systemctl status pi-deck-input --no-pager'
 echo "Personal settings: $cfg/config.local.toml"
+
+if [[ -f /usr/local/libexec/pi-deck-input-admin ]]; then
+    bash install-gui.sh
+fi

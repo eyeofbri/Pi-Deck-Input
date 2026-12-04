@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Pi-Deck-Input Tray
+Exec=/usr/bin/python3 /opt/pi-deck-input/gui/app.py --tray
+Icon=pi-deck-input
+Terminal=false
