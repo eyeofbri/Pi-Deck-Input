@@ -18,6 +18,8 @@ udevadm trigger --action=add --subsystem-match=misc --sysname-match=uinput
 udevadm settle
 systemctl daemon-reload
 rm -f /usr/local/libexec/pi-deck-input-admin /usr/local/share/applications/pi-deck-input.desktop /usr/local/share/icons/hicolor/256x256/apps/pi-deck-input.png
+rm -f /usr/local/share/icons/hicolor/256x256/apps/pi-deck-input-[1-4].png
+if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -f -t /usr/local/share/icons/hicolor || true; fi
 rm -f /usr/local/libexec/pi-deck-input-control /etc/polkit-1/rules.d/49-pi-deck-input.rules
 rm -rf -- /opt/pi-deck-input
 echo 'Removed the service and installed code.'

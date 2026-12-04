@@ -8,12 +8,13 @@ class Chord:
         self.deadline = 0
         self.seen = set()
         self.ready = False
+        self.repeat_armed = False
     def filter(self, states, raw, now, online):
         out = list(states)
         held = {i for i in self.indices if states[i]}
         any_raw = any(raw[i] for i in self.indices)
         if not online:
-            self.phase = 'blocked'; self.seen.clear(); self.ready = False
+            self.phase = 'blocked'; self.seen.clear(); self.ready = False; self.repeat_armed = False
         if self.phase == 'blocked':
             if online and not any_raw and not held: self.phase = 'idle'; self.ready = True
             for i in self.indices: out[i] = False
@@ -28,6 +29,7 @@ class Chord:
             self.seen.update(held)
             if len(held) == len(self.indices) and now <= self.deadline:
                 self.phase = 'consumed'
+                self.repeat_armed = False
                 if self.debug: print('Profile chord: recognized; switching now')
                 for i in self.indices: out[i] = False
                 return out, True
@@ -41,7 +43,13 @@ class Chord:
         if self.phase == 'consumed':
             for i in self.indices: out[i] = False
             if not any_raw and not held:
-                self.phase = 'idle'; self.seen.clear()
+                self.phase = 'idle'; self.seen.clear(); self.repeat_armed = False
                 return out, False
+            if len(held) < len(self.indices):
+                self.repeat_armed = True
+            elif self.repeat_armed:
+                self.repeat_armed = False
+                if self.debug: print('Profile chord: repeat press; switching now')
+                return out, True
         if self.phase == 'normal' and not any_raw and not held: self.phase = 'idle'
         return out, False

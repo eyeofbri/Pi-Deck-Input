@@ -1,3 +1,10 @@
+## v0.7.4 — Enhanced profile switching
+
+- Repeat a recognized chord by releasing and pressing one button while holding the others.
+- Numbered profile labels and optional temporary tray icon badges (3.5 seconds by default).
+- Per-user badge duration and enable settings; no driver restart needed.
+- Hardware and GTK retest pending.
+
 # v0.7.0 — Control Center
 
 ## v0.7.3 — Profile tabs and instant chords
@@ -5,7 +12,7 @@
 - Separate Buttons editor tabs for Desktop, Creative, Media and Custom.
 - Inline repository, developer and support links in About.
 - Recognized chords switch on the third debounced press, with release required to rearm. Other held actions still defer switching.
-- Hardware and GTK retest pending.
+- 45 automated tests and 22 acceptance tests passed.
 
 ## v0.7.2 — Chord timing and Control Center fixes
 

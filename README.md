@@ -4,7 +4,7 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Early development. v0.7.0 core GUI features tested on Raspberry Pi 4 / Raspberry Pi OS Trixie; v0.7.1 live profiles, tray and desktop controls tested; v0.7.2 passed all acceptance tests; v0.7.3 adds profile tabs and press-down chord switching (hardware retest pending).
+**Project status:** Early development. v0.7.3 passed 45 automated tests and 22 acceptance tests on Raspberry Pi 4 / Raspberry Pi OS Trixie. v0.7.4 adds repeatable chords and temporary numbered tray badges (hardware retest pending).
 
 ## What can it do?
 
@@ -94,7 +94,7 @@ Restart the service. Press and release the right blue button to cycle through De
 ## Graphical Control Center
 
 
-After installing the driver, run `sudo bash install-gui.sh` to install the optional desktop application. Open **Accessories > Pi-Deck-Input** from the application menu. The System tab enables the optional tray menu, checks GitHub releases and provides service controls and uninstall. See [Control Center](docs/control-center.md).
+After installing the driver, run `sudo bash install-gui.sh` to install the optional desktop application. Open **Accessories > Pi-Deck-Input** from the application menu. The System tab enables the optional tray menu, checks GitHub releases and provides service controls and uninstall. The four profiles are numbered 1: Desktop, 2: Creative, 3: Media and 4: Custom. After activating a three-button chord, hold two buttons and tap the third to keep cycling. Optional tray badges briefly display the active profile number. See [Control Center](docs/control-center.md).
 
 To enable password-free daily controls, run `sudo usermod -aG pi-deck-admin YOUR_USERNAME` and log out and back in. See [Control Center](docs/control-center.md) for details.
 

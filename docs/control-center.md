@@ -1,10 +1,10 @@
 # Control Center
 
-Run `sudo bash install.sh` then `sudo bash install-gui.sh` from the checkout. The latter installs optional GTK3 and Ayatana indicator packages. Open Accessories > Pi-Deck-Input. Run the GUI as your normal desktop user, not sudo. Changes require administrator authentication via pkexec. A desktop polkit authentication agent must be running. If authentication fails, use the existing terminal workflow.
+Run `sudo bash install.sh` then `sudo bash install-gui.sh` from the checkout. The latter installs optional GTK3 and Ayatana indicator packages. Open Accessories > Pi-Deck-Input. Run the GUI as your normal desktop user, not sudo. Daily changes use the authorized group described below; uninstall requires administrator authentication via pkexec. A desktop polkit authentication agent must be running. If authentication fails, use the existing terminal workflow.
 
 Pointer, Buttons and Profiles edit installed configuration. Apply saves settings and restarts the service. Existing settings outside the GUI are retained; comments in the override file are not retained. Custom starts with desktop mappings and has a gold LED. Profile cycling now includes Custom.
 
-System lets you start, stop and restart the service, toggle the tray, check releases and uninstall. The tray is opt-in and per desktop user; it needs a StatusNotifier-compatible panel. Its Next startup profile action saves the next configured startup profile and restarts the driver after authentication; this is not live cycling and may briefly interrupt input. Physical switching remains live and temporary. Reopen the GUI after tray changes to avoid stale settings.
+System lets you start, stop and restart the service, toggle the tray, check releases and uninstall. The tray is opt-in and per desktop user; it needs a StatusNotifier-compatible panel. Its Next profile action changes the active profile live without restarting the driver.
 
 From a terminal inside the desktop session (not sudo):
 
@@ -21,14 +21,28 @@ After installing, explicitly authorize your desktop account with `sudo usermod -
 
 The header's Next profile button and tray menu change the active profile without changing the startup profile or restarting the service. A pending change waits until physical buttons are released. Live controls are available for the installed service, not manual driver runs.
 
-In Profiles, set Physical switch button to None before choosing a three-button chord (Joystick or Scroll press plus both buttons on Dual L or Dual R). Press all three within the configurable timing window (600 ms by default) to cycle immediately on the third debounced press. Release all three to rearm. Other held buttons defer switching until safe. Individual participating buttons may have up to the configured timing window of extra latency when held, and quick taps are replayed on release. Other buttons are unaffected. The chord is off by default.
+In Profiles, set Physical switch button to None before choosing a three-button chord (Joystick or Scroll press plus both buttons on Dual L or Dual R). Press all three within the configurable timing window (600 ms by default) to cycle immediately on the third debounced press. After the initial chord, hold two and tap the third to cycle repeatedly. Release all three to return to ordinary button actions. Other held buttons defer switching until safe. Individual participating buttons may have up to the configured timing window of extra latency when held, and quick taps are replayed on release. Other buttons are unaffected. The chord is off by default.
 
 If the tray remains invisible, disable and enable it from the local desktop and inspect registration with `busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems`. The themed icon and activation order have been adjusted; panel compatibility still requires testing.
 
 ### v0.7.2: chord timing and repeated edits
 
-Set Physical switch button to None, choose a chord and apply. Hold the first button, press both Dual buttons within the timing window, then release all three to rearm. The profile changes on the third press, not on release. Increase Chord timing window (ms) if needed (100–1500 ms); longer windows delay ordinary actions on those three buttons. Enable Debug logging in System and inspect `sudo journalctl -u pi-deck-input -f` to see physical transitions and chord recognition. The Control Center stays open after Apply.
+Set Physical switch button to None, choose a chord and apply. Hold the first button, press both Dual buttons within the timing window, then hold two and tap the third to cycle again. Release all three to end the chord session. The profile changes on the third press, not on release. Increase Chord timing window (ms) if needed (100–1500 ms); longer windows delay ordinary actions on those three buttons. Enable Debug logging in System and inspect `sudo journalctl -u pi-deck-input -f` to see physical transitions and chord recognition. The Control Center stays open after Apply.
 
 ### v0.7.3: profile editor and About
 
 The Buttons tab contains four inner profile tabs. Apply saves edits across all four tabs and keeps the window open. About includes inline repository and developer links and a Buy me a coffee support link.
+
+### v0.7.4: repeatable chords and tray badges
+
+Profiles are numbered 1: Desktop, 2: Creative, 3: Media, 4: Custom. Configuration identifiers are unchanged. Once all three chord buttons are recognized, keep two held and tap the third repeatedly; no timing limit applies to repeat presses. Release all three to resume normal button actions. A disconnect cancels the session.
+
+System > Show temporary profile number enables the tray badge, with a duration of 1–10 seconds (default 3.5). It updates immediately without Apply or a driver restart. Preferences are stored per desktop user in `~/.config/pi-deck-input/tray.json` (or under XDG_CONFIG_HOME). The existing tray process checks the active profile every 250 ms and uses pre-rendered icons. A newer detected profile change resets the timeout. The tray must be enabled. No badge is shown on initial connection. Very rapid intermediate changes may be skipped, but the latest observed profile is displayed.
+
+Terminal preferences (as your desktop user):
+
+```bash
+/usr/bin/python3 -c 'import sys; sys.path.insert(0,"/opt/pi-deck-input"); from gui.profile_badge import save; save(True,3.5)'
+```
+
+Use `save(False,3.5)` to disable the badge. No service restart is needed. After upgrading, restart the tray or log out and back in to load the updated tray code.

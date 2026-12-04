@@ -101,12 +101,40 @@ class LiveTests(unittest.TestCase):
                 self.assertEqual(f.c.profiles.active,'creative')
             finally: f.doCleanups()
 
-    def test_partial_release_does_not_rearm(self):
+    def test_partial_release_rearms(self):
         c=Chord((0,4,5),.6); idle=[False]*6; c.filter(idle,idle,0,True)
         held=[True,False,False,False,True,True]
         self.assertEqual(c.filter(held,held,.1,True),(idle,True))
         partial=held.copy(); partial[5]=False
         self.assertEqual(c.filter(partial,partial,.2,True),(idle,False))
-        self.assertEqual(c.filter(held,held,.3,True),(idle,False))
+        self.assertEqual(c.filter(held,held,.3,True),(idle,True))
         self.assertEqual(c.filter(idle,idle,.4,True),(idle,False))
         self.assertEqual(c.filter(held,held,.5,True),(idle,True))
+
+    def test_repeat_all_four_chords_through_controller(self):
+        for name,anchor,side in [('joystick_l',(0x63,0x20),0x40),('joystick_r',(0x63,0x20),0x50),('scroll_l',(0x40,0x20),0x40),('scroll_r',(0x40,0x20),0x50)]:
+            for index in range(3):
+                with self.subTest(chord=name,tap=index), patch.object(s,'PROFILE_CHORD',name), patch.object(s,'PROFILE_CHORD_WINDOW',600):
+                    f=tc.ControllerTests(); f.setUp()
+                    try:
+                        f.tick(); combo=[anchor,(0x61,side+5),(0x61,side+4)]
+                        f.bus.pressed.update(combo); f.tick()
+                        self.assertEqual(f.c.profiles.active,'creative')
+                        for expected in ('media','custom','desktop'):
+                            f.bus.pressed.remove(combo[index]); f.tick()
+                            for _ in range(15): f.tick()
+                            f.bus.pressed.add(combo[index]); f.tick(); f.tick()
+                            self.assertEqual(f.c.profiles.active,expected)
+                        f.bus.pressed.clear(); f.tick()
+                        self.assertEqual(f.mouse.events,[]); self.assertEqual(f.keyboard.events,[])
+                    finally: f.doCleanups()
+
+    def test_repeat_disconnect_requires_full_release(self):
+        c=Chord((0,4,5),.6); idle=[False]*6; held=[True,False,False,False,True,True]
+        c.filter(idle,idle,0,True); c.filter(held,held,.1,True)
+        partial=held.copy(); partial[5]=False
+        c.filter(partial,partial,.2,True)
+        self.assertEqual(c.filter(partial,partial,.3,False),(idle,False))
+        self.assertEqual(c.filter(held,held,.4,True),(idle,False))
+        c.filter(idle,idle,.5,True)
+        self.assertEqual(c.filter(held,held,.6,True),(idle,True))

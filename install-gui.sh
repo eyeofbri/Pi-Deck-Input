@@ -10,7 +10,8 @@ install -m 644 assets/pi-deck-input.png /opt/pi-deck-input/assets/
 install -m 644 uninstall.sh /opt/pi-deck-input/uninstall.sh
 install -m 755 gui/pi-deck-input-admin /usr/local/libexec/pi-deck-input-admin
 install -m 644 gui/pi-deck-input.desktop /usr/local/share/applications/
-install -m 644 assets/pi-deck-input.png /usr/local/share/icons/hicolor/256x256/apps/
+install -m 644 assets/pi-deck-input.png assets/pi-deck-input-[1-4].png /usr/local/share/icons/hicolor/256x256/apps/
+if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -f -t /usr/local/share/icons/hicolor || true; fi
 echo 'Open Accessories > Pi-Deck-Input. Enable the tray in System if desired.'
 install -m 755 gui/pi-deck-input-control /usr/local/libexec/pi-deck-input-control
 install -m 644 gui/49-pi-deck-input.rules /etc/polkit-1/rules.d/49-pi-deck-input.rules
