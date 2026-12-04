@@ -14,7 +14,7 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,2)
+VERSION=(0,7,3)
 CHORD_LABELS = {
     'none': 'Disabled',
     'joystick_l': 'Joystick press + Dual L Red & Blue',
@@ -48,7 +48,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
         self.values=effective(); self.fields=[]
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
-        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.2</span>'); head.pack_start(title,False,False,0)
+        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.3</span>'); head.pack_start(title,False,False,0)
         self.active=Gtk.Label(label='Profile: —'); head.pack_end(self.active,False,False,0)
         quick=Gtk.Button(label='Next profile'); quick.connect('clicked',self.next_profile); head.pack_end(quick,False,False,0); outer.pack_start(head,False,False,0)
         def heading(box,text):
@@ -73,12 +73,20 @@ class Window(Gtk.ApplicationWindow):
         for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
         heading(p,'Scroll wheel')
         for key,label in [('sensitivity','Scroll sensitivity'),('invert','Invert scroll'),('enabled','Enable scroll')]: field(p,'scroll',key,label)
-        p=page('Buttons'); p.pack_start(Gtk.Label(label='Enter an action such as left_click, ctrl+c, alt+tab or none.',xalign=0),False,False,0)
-        for section in ('mapping','profile_creative','profile_media','profile_custom'):
-            heading(p,section.replace('mapping','desktop').replace('profile_','').title()+' profile')
-            for name in NAMES:
-                if name in ('scroll','dual_l_red','dual_r_red'): p.pack_start(Gtk.Separator(),False,False,3)
-                field(p,section,name,name.replace('_',' ').title())
+        # Each profile has its own scrollable page; keep every field in
+        # self.fields so Apply saves edits even on inactive profile tabs.
+        p=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); p.set_border_width(12)
+        book.append_page(p,Gtk.Label(label='Buttons'))
+        hint=Gtk.Label(label='Enter an action such as left_click, ctrl+c, alt+tab or none.',xalign=0)
+        hint.set_line_wrap(True); p.pack_start(hint,False,False,0)
+        profiles_book=Gtk.Notebook(); p.pack_start(profiles_book,True,True,0)
+        for section,label in (('mapping','Desktop'),('profile_creative','Creative'),('profile_media','Media'),('profile_custom','Custom')):
+            panel=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); panel.set_border_width(10)
+            sc=Gtk.ScrolledWindow(); sc.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC); sc.add(panel)
+            profiles_book.append_page(sc,Gtk.Label(label=label))
+            for device,entries in (('Joystick',(('joystick','Press'),)),('Scroll wheel',(('scroll','Press'),)),('Dual L',(('dual_l_red','Red'),('dual_l_blue','Blue'))),('Dual R',(('dual_r_red','Red'),('dual_r_blue','Blue')))):
+                heading(panel,device)
+                for name,caption in entries: field(panel,section,name,caption)
         p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','chord_window_ms','Chord timing window (ms)'); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='Desktop: green • Creative: purple • Media: blue • Custom: gold',xalign=0),False,False,0)
         p=page('System'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
         row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
@@ -89,7 +97,12 @@ class Window(Gtk.ApplicationWindow):
         heading(p,'Application management'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); p.pack_start(flow,False,False,0)
         b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); flow.add(b)
         b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); flow.add(b)
-        p=page('About'); heading(p,'Pi-Deck-Input'); p.pack_start(Gtk.Label(label='Developed by eyeofbri',xalign=0),False,False,0); p.pack_start(Gtk.LinkButton.new_with_label('https://github.com/eyeofbri/Pi-Deck-Input','GitHub repository: eyeofbri/Pi-Deck-Input'),False,False,0); p.pack_start(Gtk.LinkButton.new_with_label('https://github.com/eyeofbri','GitHub profile: eyeofbri'),False,False,0)
+        p=page('About')
+        for markup in ('<b>Pi-Deck-Input</b> · <a href="https://github.com/eyeofbri/Pi-Deck-Input">GitHub repository</a>',
+                       'Developed by <b>eyeofbri</b> · <a href="https://github.com/eyeofbri">GitHub profile</a>',
+                       'Support the project · <a href="https://buymeacoffee.com/eyeofbri">Buy me a coffee</a>'):
+            label=Gtk.Label(xalign=0); label.set_markup(markup); label.set_line_wrap(True)
+            p.pack_start(label,False,False,4)
         b=Gtk.Button(label='Apply settings & restart service'); b.connect('clicked',self.apply); outer.pack_end(b,False,False,0)
         self.refresh(); self.show_all(); self.timer=GLib.timeout_add_seconds(2,self.refresh_profile); self.connect("destroy",lambda *_:GLib.source_remove(self.timer)); self.refresh_profile()
     def refresh_profile(self):
@@ -121,10 +134,10 @@ class Window(Gtk.ApplicationWindow):
         b.set_sensitive(False)
         def work():
             try:
-                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.2'})
+                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.3'})
                 with urllib.request.urlopen(req,timeout=12) as r: releases=json.load(r)
                 tags=[(tuple(map(int,m.groups())),x['tag_name']) for x in releases if not x.get('draft') and (m:=re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)',x.get('tag_name','')))]
-                latest=max(tags,default=(VERSION,'v0.7.2'))
+                latest=max(tags,default=(VERSION,'v0.7.3'))
                 def done():
                     b.set_sensitive(True)
                     if latest[0]>VERSION:

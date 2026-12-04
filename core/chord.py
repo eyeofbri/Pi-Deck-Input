@@ -28,7 +28,9 @@ class Chord:
             self.seen.update(held)
             if len(held) == len(self.indices) and now <= self.deadline:
                 self.phase = 'consumed'
-                if self.debug: print('Profile chord: recognized; release all three buttons')
+                if self.debug: print('Profile chord: recognized; switching now')
+                for i in self.indices: out[i] = False
+                return out, True
             elif now >= self.deadline or (not any_raw and not held):
                 if self.debug: print('Profile chord: incomplete; normal actions restored')
                 self.phase = 'normal' if held or any_raw else 'idle'
@@ -40,6 +42,6 @@ class Chord:
             for i in self.indices: out[i] = False
             if not any_raw and not held:
                 self.phase = 'idle'; self.seen.clear()
-                return out, True
+                return out, False
         if self.phase == 'normal' and not any_raw and not held: self.phase = 'idle'
         return out, False

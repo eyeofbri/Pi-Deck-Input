@@ -56,7 +56,10 @@ class Profiles:
                 self.armed = False
                 self.request_next()
         self.output.buttons(states)
-        if self.pending and not any(raw) and not any(states):
+        # A recognized chord is already suppressed in the output. Only
+        # unrelated physical buttons can prevent a safe mapping change.
+        ignored = self.chord.indices if self.chord and self.chord.phase == 'consumed' else ()
+        if self.pending and not any(v for i, v in enumerate(raw) if i not in ignored) and not any(states):
             self.active, self.pending = self.pending, None
             self.apply()
 

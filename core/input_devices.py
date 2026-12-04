@@ -22,7 +22,7 @@ class Output:
         self.pending = False
 
     def set_mapping(self, actions):
-        # Caller changes profiles only when all physical buttons are released.
+        # Caller changes profiles only when no ordinary button action is held.
         self.actions = [(kind, tuple(getattr(e, name) for name in names))
                         for kind, names in map(parse, actions)]
 

@@ -1,10 +1,17 @@
 # v0.7.0 — Control Center
 
+## v0.7.3 — Profile tabs and instant chords
+
+- Separate Buttons editor tabs for Desktop, Creative, Media and Custom.
+- Inline repository, developer and support links in About.
+- Recognized chords switch on the third debounced press, with release required to rearm. Other held actions still defer switching.
+- Hardware and GTK retest pending.
+
 ## v0.7.2 — Chord timing and Control Center fixes
 
 - Added adjustable chord timing (600 ms default), full labels and debug diagnostics.
 - Keep the Control Center open after applying settings; refresh the edit baseline after saving.
-- Hardware chord retest pending.
+- All 21 acceptance tests and 43 automated tests passed.
 
 ## v0.7.1 — Live profiles and desktop integration
 

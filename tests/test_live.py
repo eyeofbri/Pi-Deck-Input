@@ -27,9 +27,9 @@ class LiveTests(unittest.TestCase):
     def test_chord_consumes_and_cycles_once(self):
         c=Chord((0,4,5)); idle=[False]*6; c.filter(idle,idle,0,True)
         held=[True,False,False,False,True,True]
-        self.assertEqual(c.filter(held,held,.1,True),(idle,False))
+        self.assertEqual(c.filter(held,held,.1,True),(idle,True))
         self.assertEqual(c.filter(held,held,1,True),(idle,False))
-        self.assertEqual(c.filter(idle,idle,2,True),(idle,True))
+        self.assertEqual(c.filter(idle,idle,2,True),(idle,False))
         self.assertEqual(c.filter(idle,idle,3,True),(idle,False))
     def test_tap_and_hold(self):
         c=Chord((0,4,5)); idle=[False]*6; c.filter(idle,idle,0,True)
@@ -61,7 +61,7 @@ class LiveTests(unittest.TestCase):
                     for _ in range(5): f.tick()
                     f.bus.pressed.add((0x61,side+4))
                     for _ in range(20): f.tick()
-                    self.assertEqual(f.c.profiles.active,'desktop')
+                    self.assertEqual(f.c.profiles.active,'creative')
                     f.bus.pressed.clear(); f.tick()
                     self.assertEqual(f.c.profiles.active,'creative')
                     self.assertEqual(f.mouse.events,[])
@@ -84,3 +84,29 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(c.filter(held,held,.4,True),(idle,False))
         self.assertEqual(c.filter(idle,idle,.5,True),(held,False))
         self.assertEqual(c.filter(idle,idle,.51,True),(idle,False))
+
+    def test_chord_waits_for_unrelated_held_button(self):
+        with patch.object(s,'PROFILE_CHORD','joystick_r'), patch.object(s,'PROFILE_CHORD_WINDOW',600):
+            f=tc.ControllerTests(); f.setUp()
+            try:
+                f.tick()
+                f.bus.pressed.add((0x61,0x45)); f.tick()
+                f.bus.pressed.update({(0x63,0x20),(0x61,0x55),(0x61,0x54)}); f.tick()
+                self.assertEqual(f.c.profiles.active,'desktop')
+                self.assertEqual(f.c.profiles.pending,'creative')
+                f.bus.pressed.remove((0x61,0x45)); f.tick()
+                self.assertEqual(f.c.profiles.active,'creative')
+                self.assertEqual(f.mouse.events,[(tc.e.EV_KEY,tc.e.BTN_LEFT,1),(tc.e.EV_KEY,tc.e.BTN_LEFT,0)])
+                f.bus.pressed.clear(); f.tick()
+                self.assertEqual(f.c.profiles.active,'creative')
+            finally: f.doCleanups()
+
+    def test_partial_release_does_not_rearm(self):
+        c=Chord((0,4,5),.6); idle=[False]*6; c.filter(idle,idle,0,True)
+        held=[True,False,False,False,True,True]
+        self.assertEqual(c.filter(held,held,.1,True),(idle,True))
+        partial=held.copy(); partial[5]=False
+        self.assertEqual(c.filter(partial,partial,.2,True),(idle,False))
+        self.assertEqual(c.filter(held,held,.3,True),(idle,False))
+        self.assertEqual(c.filter(idle,idle,.4,True),(idle,False))
+        self.assertEqual(c.filter(held,held,.5,True),(idle,True))

@@ -21,10 +21,14 @@ After installing, explicitly authorize your desktop account with `sudo usermod -
 
 The header's Next profile button and tray menu change the active profile without changing the startup profile or restarting the service. A pending change waits until physical buttons are released. Live controls are available for the installed service, not manual driver runs.
 
-In Profiles, set Physical switch button to None before choosing a three-button chord (Joystick or Scroll press plus both buttons on Dual L or Dual R). Press all three within the configurable timing window (600 ms by default) and release them to cycle. Individual participating buttons may have up to the configured timing window of extra latency when held, and quick taps are replayed on release. Other buttons are unaffected. The chord is off by default.
+In Profiles, set Physical switch button to None before choosing a three-button chord (Joystick or Scroll press plus both buttons on Dual L or Dual R). Press all three within the configurable timing window (600 ms by default) to cycle immediately on the third debounced press. Release all three to rearm. Other held buttons defer switching until safe. Individual participating buttons may have up to the configured timing window of extra latency when held, and quick taps are replayed on release. Other buttons are unaffected. The chord is off by default.
 
 If the tray remains invisible, disable and enable it from the local desktop and inspect registration with `busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems`. The themed icon and activation order have been adjusted; panel compatibility still requires testing.
 
 ### v0.7.2: chord timing and repeated edits
 
-Set Physical switch button to None, choose a chord and apply. Hold the first button, press both Dual buttons within the timing window, then release all three. Increase Chord timing window (ms) if needed (100–1500 ms); longer windows delay ordinary actions on those three buttons. Enable Debug logging in System and inspect `sudo journalctl -u pi-deck-input -f` to see physical transitions and chord recognition. The Control Center stays open after Apply.
+Set Physical switch button to None, choose a chord and apply. Hold the first button, press both Dual buttons within the timing window, then release all three to rearm. The profile changes on the third press, not on release. Increase Chord timing window (ms) if needed (100–1500 ms); longer windows delay ordinary actions on those three buttons. Enable Debug logging in System and inspect `sudo journalctl -u pi-deck-input -f` to see physical transitions and chord recognition. The Control Center stays open after Apply.
+
+### v0.7.3: profile editor and About
+
+The Buttons tab contains four inner profile tabs. Apply saves edits across all four tabs and keeps the window open. About includes inline repository and developer links and a Buy me a coffee support link.
