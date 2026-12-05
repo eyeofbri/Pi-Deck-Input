@@ -15,7 +15,7 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,6)
+VERSION=(0,7,7)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -42,11 +42,23 @@ STYLE = b"""
 .pi-deck .deck-danger { color: #ffaaaa; }
 .pi-deck separator { background-color: #3b4a54; min-height: 1px; }
 .pi-deck label link { color: #55e4df; }
+.pi-deck scrollbar.vertical { background-color: #11171c; border: none; min-width: 12px; }
+.pi-deck scrollbar.vertical trough { background-color: #11171c; min-width: 12px; }
+.pi-deck scrollbar.vertical slider { background-color: #70848e; border: 1px solid #11171c; border-radius: 6px; min-width: 10px; min-height: 32px; }
+.pi-deck scrollbar.vertical slider:hover, .pi-deck scrollbar.vertical slider:active { background-color: #55e4df; }
 """
 
 def style(widget, name):
     widget.get_style_context().add_class(name)
     return widget
+
+def scroll_page(child):
+    """Keep a visible vertical scrollbar whenever the page overflows."""
+    sc = Gtk.ScrolledWindow()
+    sc.set_overlay_scrolling(False)
+    sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    sc.add(child)
+    return sc
 
 CHORD_LABELS = {
     'none': 'Disabled',
@@ -99,7 +111,7 @@ class Window(Gtk.ApplicationWindow):
             label=style(Gtk.Label(label=text,xalign=0),'deck-section'); box.pack_start(label,False,False,3)
         book=Gtk.Notebook(); outer.pack_start(book,True,True,0)
         def page(name):
-            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); box.set_border_width(12); sc=Gtk.ScrolledWindow(); sc.add(box); book.append_page(sc,Gtk.Label(label=name)); return box
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); box.set_border_width(12); sc=scroll_page(box); book.append_page(sc,Gtk.Label(label=name)); return box
         def field(box,section,key,label,options=None):
             runtime,default,lo,hi=s.SCHEMA[section][key]; value=self.values[runtime]
             row=Gtk.Box(spacing=12); row.pack_start(Gtk.Label(label=label,xalign=0),True,True,0)
@@ -125,7 +137,7 @@ class Window(Gtk.ApplicationWindow):
         profiles_book=Gtk.Notebook(); p.pack_start(profiles_book,True,True,0)
         for section,label in (('mapping','Desktop'),('profile_creative','Creative'),('profile_media','Media'),('profile_custom','Custom')):
             panel=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); panel.set_border_width(10)
-            sc=Gtk.ScrolledWindow(); sc.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC); sc.add(panel)
+            sc=scroll_page(panel)
             profiles_book.append_page(sc,Gtk.Label(label=badge.label(label.lower())))
             for device,entries in (('Joystick',(('joystick','Press'),)),('Scroll wheel',(('scroll','Press'),)),('Dual L',(('dual_l_red','Red'),('dual_l_blue','Blue'))),('Dual R',(('dual_r_red','Red'),('dual_r_blue','Blue')))):
                 heading(panel,device)

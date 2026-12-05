@@ -1,10 +1,18 @@
+## v0.7.7 — Persistent settings scrollbars
+
+- Disabled overlay scrolling on every settings page, including all four inner profile tabs.
+- Show a contrasting vertical scrollbar whenever content exceeds the viewport; hide it when content fits.
+- Retained the validated GTK3 Ayatana tray backend because the GLib replacement is not packaged for Debian Trixie in the Debian package index.
+- No new dependencies, assets or system integration changes; schema-1 runtime compatible.
+- Physical GUI testing pending.
+
 ## v0.7.6 — Control Center visual refresh
 
 - Added scoped dark GTK styling with cyan and gold accents, improved typography, larger controls and grouped settings.
 - Added inline save confirmation and clearer service status.
 - Updated GitHub Actions to Node.js 24-compatible action versions.
 - Preserved schema-1 runtime compatibility and existing dependencies.
-- 59 automated tests passed; physical GUI and update/rollback tests pending.
+- 59 automated and 28 acceptance tests passed, including graphical update, rollback and reinstallation.
 
 ## v0.7.5 — Application update manager
 

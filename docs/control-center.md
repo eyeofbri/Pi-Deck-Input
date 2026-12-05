@@ -13,7 +13,7 @@ From a terminal inside the desktop session (not sudo):
 /usr/bin/python3 /opt/pi-deck-input/gui/app.py --tray-off
 ```
 
-These enable/disable the autostart entry and current tray process. If the session does not process XDG autostart, launch `--tray` from the desktop session or configure labwc autostart. Check for updates queries GitHub, including prereleases, and opens the release page for review/download. Installation remains the reviewed checkout workflow (`git pull --ff-only`, `sudo bash install.sh`). No downloaded code is automatically executed as root. Uninstall removes installed driver and GUI, retains personal configuration, checkout and dependencies. If uninstalling via terminal, disable tray first as your desktop user.
+These enable/disable the autostart entry and current tray process. If the session does not process XDG autostart, launch `--tray` from the desktop session or configure labwc autostart. Check for updates queries GitHub, including prereleases, and can install compatible runtime assets after administrator authentication. See [Application updates](updates.md). Incompatible releases require the reviewed checkout installer (`git pull --ff-only`, `sudo bash install.sh`). No downloaded installer script is executed. Uninstall removes installed driver and GUI, retains personal configuration, checkout and dependencies. If uninstalling via terminal, disable tray first as your desktop user.
 
 ### v0.7.1: live profiles and authorization
 
@@ -46,3 +46,10 @@ Terminal preferences (as your desktop user):
 ```
 
 Use `save(False,3.5)` to disable the badge. No service restart is needed. After upgrading, restart the tray or log out and back in to load the updated tray code.
+
+
+### v0.7.7: visible scrollbars
+
+All scrollable settings pages, including each inner profile tab, use traditional non-overlay vertical scrollbars. A contrasting thumb is visible whenever the page overflows; short pages do not show an unnecessary scrollbar. Horizontal scrolling is disabled.
+
+The existing GTK3 Ayatana tray implementation is retained on Trixie. The newer `gir1.2-ayatanaappindicatorglib-2.0` is listed for Debian Forky and Sid, not Trixie, in the Debian package index. Do not mix unstable Debian repositories into Raspberry Pi OS to resolve the deprecation warning. The warning remains harmless for the validated tray implementation. Revisit the migration when a supported package is available.
