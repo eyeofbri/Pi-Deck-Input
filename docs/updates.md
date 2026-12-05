@@ -19,3 +19,7 @@ For local development, run `python3 tools/build-runtime.py` from a reviewed comp
 ## Recovery
 
 If interrupted during the directory swap, inspect `/opt/.pi-deck-input-recovery` (the previous runtime) and `/opt/pi-deck-input` before attempting another update. A power-loss-safe transaction is not implemented. The normal reviewed checkout installer remains the recovery path. Personal settings are in `/etc/pi-deck-input`.
+
+## First live upgrade test (v0.7.5 to v0.7.6)
+
+Keep the installed v0.7.5 runtime until the v0.7.6 GitHub release asset is published. Save pending edits, then use System > Check for updates and confirm the update. Reopen the application and reboot to reload the tray. Verify the new version, controls and settings. Use System > Roll back runtime, reopen and verify v0.7.5, then check for updates again to reinstall v0.7.6. Do not run install.sh before this test. The Git checkout and installed runtime are separate.

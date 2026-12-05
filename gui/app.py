@@ -11,11 +11,43 @@ from gui.config_io import encode, validate
 from gui import profile_badge as badge
 import gi
 gi.require_version('Gtk','3.0')
-from gi.repository import Gtk, GLib, Gio, GdkPixbuf
+from gi.repository import Gtk, GLib, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,5)
+VERSION=(0,7,6)
+# Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
+STYLE = b"""
+.pi-deck { background-color: #171d22; color: #e7eef2; }
+.pi-deck label { color: #e7eef2; }
+.pi-deck .deck-header, .pi-deck .deck-footer { background-color: #222c33; border-radius: 6px; padding: 8px; }
+.pi-deck .deck-title { font-size: 19px; font-weight: bold; color: #55e4df; }
+.pi-deck .deck-muted { color: #b0c0c9; font-size: 11px; }
+.pi-deck .deck-section { font-weight: bold; color: #55e4df; font-size: 13px; }
+.pi-deck notebook > header { background-color: #222c33; }
+.pi-deck notebook > header tab { padding: 5px 9px; min-height: 25px; }
+.pi-deck notebook > header tab:checked { background-color: #34434b; box-shadow: inset 0 -2px #55e4df; }
+.pi-deck notebook > stack, .pi-deck viewport { background-color: #171d22; }
+.pi-deck button, .pi-deck entry, .pi-deck spinbutton, .pi-deck combobox button { min-height: 30px; }
+.pi-deck button { background-image: none; background-color: #303e47; color: #e7eef2; border-color: #53636d; }
+.pi-deck button:hover { background-color: #40535e; }
+.pi-deck button:disabled { opacity: 0.55; }
+.pi-deck button label { color: inherit; }
+.pi-deck entry, .pi-deck spinbutton { background-color: #202a31; color: #e7eef2; border-color: #53636d; }
+.pi-deck .deck-primary { background-color: #55e4df; color: #10282a; font-weight: bold; }
+.pi-deck .deck-primary:hover { background-color: #8ef2ed; }
+.pi-deck .deck-quick { border-color: #eac34d; }
+.pi-deck .deck-online { color: #75dfa0; }
+.pi-deck .deck-offline { color: #ffd078; }
+.pi-deck .deck-danger { color: #ffaaaa; }
+.pi-deck separator { background-color: #3b4a54; min-height: 1px; }
+.pi-deck label link { color: #55e4df; }
+"""
+
+def style(widget, name):
+    widget.get_style_context().add_class(name)
+    return widget
+
 CHORD_LABELS = {
     'none': 'Disabled',
     'joystick_l': 'Joystick press + Dual L Red & Blue',
@@ -47,14 +79,24 @@ def failure(exc): return getattr(exc,'stderr',None) or str(exc)
 class Window(Gtk.ApplicationWindow):
     def __init__(self,app):
         super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
+        style(self, "pi-deck")
+        provider=Gtk.CssProvider(); provider.load_from_data(STYLE)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.values=effective(); self.fields=[]
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
-        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.5</span>'); head.pack_start(title,False,False,0)
-        self.active=Gtk.Label(label='Profile: —'); head.pack_end(self.active,False,False,0)
-        quick=Gtk.Button(label='Next profile'); quick.connect('clicked',self.next_profile); head.pack_end(quick,False,False,0); outer.pack_start(head,False,False,0)
+        head=style(Gtk.Box(spacing=12),'deck-header')
+        head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,40,40,True)),False,False,0)
+        identity=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=1)
+        identity.pack_start(style(Gtk.Label(label='Pi-Deck-Input',xalign=0),'deck-title'),False,False,0)
+        identity.pack_start(style(Gtk.Label(label='CONTROL CENTER  /  v'+'.'.join(map(str,VERSION)),xalign=0),'deck-muted'),False,False,0)
+        head.pack_start(identity,True,True,0)
+        self.active=Gtk.Label(label='Profile: —'); self.active.set_xalign(1)
+        quick=style(Gtk.Button(label='Next profile'),'deck-quick'); quick.connect('clicked',self.next_profile)
+        head.pack_end(quick,False,False,0); head.pack_end(self.active,False,False,0)
+        outer.pack_start(head,False,False,0)
         def heading(box,text):
             if box.get_children(): box.pack_start(Gtk.Separator(),False,False,5)
-            label=Gtk.Label(xalign=0); label.set_markup('<b>'+text+'</b>'); box.pack_start(label,False,False,3)
+            label=style(Gtk.Label(label=text,xalign=0),'deck-section'); box.pack_start(label,False,False,3)
         book=Gtk.Notebook(); outer.pack_start(book,True,True,0)
         def page(name):
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); box.set_border_width(12); sc=Gtk.ScrolledWindow(); sc.add(box); book.append_page(sc,Gtk.Label(label=name)); return box
@@ -88,8 +130,9 @@ class Window(Gtk.ApplicationWindow):
             for device,entries in (('Joystick',(('joystick','Press'),)),('Scroll wheel',(('scroll','Press'),)),('Dual L',(('dual_l_red','Red'),('dual_l_blue','Blue'))),('Dual R',(('dual_r_red','Red'),('dual_r_blue','Blue')))):
                 heading(panel,device)
                 for name,caption in entries: field(panel,section,name,caption)
-        p=page('Profiles'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','chord_window_ms','Chord timing window (ms)'); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='1: Desktop (green) • 2: Creative (purple) • 3: Media (blue) • 4: Custom (gold)',xalign=0),False,False,0)
-        p=page('System'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
+        p=page('Profiles'); heading(p,'Profile selection'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','chord_window_ms','Chord timing window (ms)'); field(p,'profiles','rgb_enabled','RGB indicator'); p.pack_start(Gtk.Label(label='1: Desktop (green) • 2: Creative (purple) • 3: Media (blue) • 4: Custom (gold)',xalign=0),False,False,0)
+        p=page('System'); heading(p,'Hardware & diagnostics'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
+        heading(p,'Desktop integration')
         row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
         prefs=badge.load()
         row=Gtk.Box(spacing=12); row.pack_start(Gtk.Label(label='Show temporary profile number',xalign=0),True,True,0)
@@ -101,21 +144,26 @@ class Window(Gtk.ApplicationWindow):
             try: badge.save(badge_switch.get_active(),duration.get_value())
             except (OSError,ValueError) as e: dialog(self,failure(e),True)
         badge_switch.connect('notify::active',update_badge); duration.connect('value-changed',update_badge)
+        heading(p,'Service controls')
         self.status=Gtk.Label(xalign=0); p.pack_start(self.status,False,False,0)
-        heading(p,'Service controls'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(3); flow.set_min_children_per_line(1); flow.set_column_spacing(8); flow.set_row_spacing(8); p.pack_start(flow,False,False,0)
+        flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(3); flow.set_min_children_per_line(1); flow.set_column_spacing(8); flow.set_row_spacing(8); p.pack_start(flow,False,False,0)
         for label,action in [('Start service','start'),('Stop service','stop'),('Restart service','restart')]:
             b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); flow.add(b)
         heading(p,'Application management'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); p.pack_start(flow,False,False,0)
         b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); flow.add(b)
         b=Gtk.Button(label='Roll back runtime'); b.connect('clicked',self.rollback); flow.add(b)
-        b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); flow.add(b)
+        b=style(Gtk.Button(label='Uninstall Pi-Deck-Input'),'deck-danger'); b.connect('clicked',self.uninstall); flow.add(b)
         p=page('About')
         for markup in ('<b>Pi-Deck-Input</b> · <a href="https://github.com/eyeofbri/Pi-Deck-Input">GitHub repository</a>',
                        'Developed by <b>eyeofbri</b> · <a href="https://github.com/eyeofbri">GitHub profile</a>',
                        'Support the project · <a href="https://buymeacoffee.com/eyeofbri">Buy me a coffee</a>'):
             label=Gtk.Label(xalign=0); label.set_markup(markup); label.set_line_wrap(True)
             p.pack_start(label,False,False,4)
-        b=Gtk.Button(label='Apply settings & restart service'); b.connect('clicked',self.apply); outer.pack_end(b,False,False,0)
+        footer=style(Gtk.Box(spacing=10),'deck-footer')
+        self.notice=style(Gtk.Label(label='Ready',xalign=0),'deck-muted'); self.notice.set_ellipsize(Pango.EllipsizeMode.END)
+        footer.pack_start(self.notice,True,True,0)
+        b=style(Gtk.Button(label='Apply settings & restart service'),'deck-primary'); b.connect('clicked',self.apply); footer.pack_end(b,False,False,0)
+        outer.pack_end(footer,False,False,0)
         self.refresh(); self.show_all(); self.timer=GLib.timeout_add_seconds(2,self.refresh_profile); self.connect("destroy",lambda *_:GLib.source_remove(self.timer)); self.refresh_profile()
     def refresh_profile(self):
         try:
@@ -126,9 +174,14 @@ class Window(Gtk.ApplicationWindow):
         try: request("next"); self.refresh_profile()
         except (OSError,ValueError) as e: dialog(self,"Live control unavailable: "+str(e),True)
     def refresh(self):
-        result=subprocess.run(['/usr/bin/systemctl','is-active','pi-deck-input'],capture_output=True,text=True); self.status.set_text('Driver service: '+result.stdout.strip())
+        result=subprocess.run(['/usr/bin/systemctl','is-active','pi-deck-input'],capture_output=True,text=True)
+        state=result.stdout.strip() or 'unknown'
+        self.status.set_text('Driver service: '+('Running' if state=='active' else state.capitalize()))
+        context=self.status.get_style_context()
+        context.remove_class('deck-online'); context.remove_class('deck-offline')
+        context.add_class('deck-online' if state=='active' else 'deck-offline')
     def service(self,action):
-        try: admin(action); self.refresh()
+        try: admin(action); self.refresh(); self.refresh_profile(); self.notice.set_text('Service command completed: '+action)
         except Exception as e: dialog(self,failure(e),True)
     def apply(self,_):
         try:
@@ -140,7 +193,7 @@ class Window(Gtk.ApplicationWindow):
             # (including returning to the original value) are persisted.
             self.fields = [(section,key,getter,getter()) for section,key,getter,_ in self.fields]
             self.refresh(); self.refresh_profile()
-            dialog(self,'Settings saved. Driver restarted.')
+            self.notice.set_text('Settings saved. Driver restarted.')
         except Exception as e: dialog(self,failure(e),True)
     def check(self,b):
         b.set_sensitive(False)

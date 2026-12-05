@@ -1,3 +1,11 @@
+## v0.7.6 — Control Center visual refresh
+
+- Added scoped dark GTK styling with cyan and gold accents, improved typography, larger controls and grouped settings.
+- Added inline save confirmation and clearer service status.
+- Updated GitHub Actions to Node.js 24-compatible action versions.
+- Preserved schema-1 runtime compatibility and existing dependencies.
+- 59 automated tests passed; physical GUI and update/rollback tests pending.
+
 ## v0.7.5 — Application update manager
 
 - Added authenticated, digest-checked runtime updates and one-version rollback.
