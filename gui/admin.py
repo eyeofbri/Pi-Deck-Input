@@ -6,6 +6,12 @@ from gui.config_io import validate
 ROOT=Path('/opt/pi-deck-input')
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 def main():
+    import fcntl
+    with open("/run/lock/pi-deck-input-admin.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run()
+
+def run():
     if os.geteuid()!=0 or len(sys.argv)!=2: raise SystemExit('Invalid invocation')
     action=sys.argv[1]
     if action=='save':
@@ -23,6 +29,10 @@ def main():
             replace(old); subprocess.run(['/usr/bin/systemctl','restart','pi-deck-input']); raise
     elif action in ('start','stop','restart'):
         subprocess.run(['/usr/bin/systemctl',action,'pi-deck-input'],check=True)
+    elif action in ('update','rollback'):
+        from gui import updater
+        if action=='update': updater.install(sys.stdin.read(64).strip())
+        else: updater.rollback()
     elif action=='uninstall':
         subprocess.run(['/usr/bin/bash',str(ROOT/'uninstall.sh')],check=True)
     else: raise ValueError('Unknown operation')

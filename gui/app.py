@@ -15,7 +15,7 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,4)
+VERSION=(0,7,5)
 CHORD_LABELS = {
     'none': 'Disabled',
     'joystick_l': 'Joystick press + Dual L Red & Blue',
@@ -24,7 +24,7 @@ CHORD_LABELS = {
     'scroll_r': 'Scroll press + Dual R Red & Blue',
 }
 def admin(action,text=None):
-    return subprocess.run(['/usr/bin/pkexec',('/usr/local/libexec/pi-deck-input-admin' if action=='uninstall' else '/usr/local/libexec/pi-deck-input-control'),action],input=text or '',text=True,capture_output=True,check=True)
+    return subprocess.run(['/usr/bin/pkexec',('/usr/local/libexec/pi-deck-input-admin' if action in ('uninstall','update','rollback') else '/usr/local/libexec/pi-deck-input-control'),action],input=text or '',text=True,capture_output=True,check=True)
 def read():
     return tomllib.loads(CFG.read_text()) if CFG.exists() else {}
 def effective(): return s.load(ROOT)
@@ -49,7 +49,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app,title='Pi-Deck-Input • Control Center'); self.set_default_size(850,480); self.set_icon_from_file(ICON)
         self.values=effective(); self.fields=[]
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
-        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.4</span>'); head.pack_start(title,False,False,0)
+        head=Gtk.Box(spacing=12); head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,48,48,True)),False,False,0); title=Gtk.Label(xalign=0); title.set_markup('<span size="large" weight="bold">Pi-Deck-Input</span>  <span weight="normal" size="small">v0.7.5</span>'); head.pack_start(title,False,False,0)
         self.active=Gtk.Label(label='Profile: —'); head.pack_end(self.active,False,False,0)
         quick=Gtk.Button(label='Next profile'); quick.connect('clicked',self.next_profile); head.pack_end(quick,False,False,0); outer.pack_start(head,False,False,0)
         def heading(box,text):
@@ -107,6 +107,7 @@ class Window(Gtk.ApplicationWindow):
             b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); flow.add(b)
         heading(p,'Application management'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); p.pack_start(flow,False,False,0)
         b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); flow.add(b)
+        b=Gtk.Button(label='Roll back runtime'); b.connect('clicked',self.rollback); flow.add(b)
         b=Gtk.Button(label='Uninstall Pi-Deck-Input'); b.connect('clicked',self.uninstall); flow.add(b)
         p=page('About')
         for markup in ('<b>Pi-Deck-Input</b> · <a href="https://github.com/eyeofbri/Pi-Deck-Input">GitHub repository</a>',
@@ -145,19 +146,37 @@ class Window(Gtk.ApplicationWindow):
         b.set_sensitive(False)
         def work():
             try:
-                req=urllib.request.Request('https://api.github.com/repos/eyeofbri/Pi-Deck-Input/releases',headers={'User-Agent':'Pi-Deck-Input/0.7.4'})
-                with urllib.request.urlopen(req,timeout=12) as r: releases=json.load(r)
-                tags=[(tuple(map(int,m.groups())),x['tag_name']) for x in releases if not x.get('draft') and (m:=re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)',x.get('tag_name','')))]
-                latest=max(tags,default=(VERSION,'v0.7.4'))
+                from gui import updater
+                releases=json.loads(updater.fetch(updater.REPO+'/releases',1024*1024))
+                tags=[(updater.version(x['tag_name']),x) for x in releases if not x.get('draft') and re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}',x.get('tag_name',''))]
+                latest=max(tags,key=lambda x:x[0],default=(VERSION,None))
                 def done():
                     b.set_sensitive(True)
-                    if latest[0]>VERSION:
-                        if confirm(self,f'{latest[1]} is available. Open GitHub to review and download the release?'): Gio.AppInfo.launch_default_for_uri('https://github.com/eyeofbri/Pi-Deck-Input/releases/tag/'+latest[1],None)
-                    else: dialog(self,'No newer release found.')
+                    if latest[0]<=VERSION: dialog(self,'No newer release found.'); return False
+                    obj=latest[1]; tag=obj['tag_name']
+                    try: updater.asset(obj)
+                    except ValueError:
+                        if confirm(self,tag+' requires manual installation. Open release page?'): Gio.AppInfo.launch_default_for_uri('https://github.com/eyeofbri/Pi-Deck-Input/releases/tag/'+tag,None)
+                    else:
+                        if confirm(self,tag+' is available. Download and install the official runtime package? Administrator authentication is required. Save any pending edits first.'): self.update_runtime('update',tag)
                     return False
                 GLib.idle_add(done)
             except Exception as e:
                 msg=str(e); GLib.idle_add(lambda:(b.set_sensitive(True),dialog(self,msg,True),False)[-1])
+        threading.Thread(target=work,daemon=True).start()
+    def rollback(self,_):
+        if confirm(self,'Restore the previous runtime? Personal settings are retained. Administrator authentication is required.'):
+            self.update_runtime('rollback')
+    def update_runtime(self,action,tag=None):
+        self.set_sensitive(False)
+        def work():
+            try: admin(action,tag)
+            except Exception as e:
+                msg=failure(e); GLib.idle_add(lambda:(self.set_sensitive(True),dialog(self,msg,True),self.refresh(),False)[-1]); return
+            def done():
+                self.set_sensitive(True)
+                dialog(self,'Runtime changed successfully. Close and reopen Control Center and log out/in or reboot to reload the tray.'); self.close(); return False
+            GLib.idle_add(done)
         threading.Thread(target=work,daemon=True).start()
     def uninstall(self,_):
         if confirm(self,'Remove installed driver and graphical tools? Personal settings are retained.'):

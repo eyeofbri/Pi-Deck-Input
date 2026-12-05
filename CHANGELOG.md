@@ -1,3 +1,9 @@
+## v0.7.5 — Application update manager
+
+- Added authenticated, digest-checked runtime updates and one-version rollback.
+- Added release asset builder and update tests.
+- System integration changes continue to require manual installation.
+
 ## v0.7.4 — Enhanced profile switching
 
 - Repeat a recognized chord by releasing and pressing one button while holding the others.

@@ -4,7 +4,7 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Early development. v0.7.3 passed 45 automated tests and 22 acceptance tests on Raspberry Pi 4 / Raspberry Pi OS Trixie. v0.7.4 adds repeatable chords and temporary numbered tray badges (hardware retest pending).
+**Project status:** Early development. v0.7.4 passed 52 automated and 27 acceptance tests. v0.7.5 introduces optional authenticated runtime updates and rollback (Pi testing pending).
 
 ## What can it do?
 
@@ -136,3 +136,9 @@ Gamepad support is a future possibility, not a feature of the current version.
 Built by [Eye of Bri](https://github.com/eyeofbri) as part of a Raspberry Pi cyberdeck project.
 
 Released under the [MIT License](LICENSE).
+
+## Updating from Control Center
+
+In System, choose **Check for updates**. Compatible releases with a verified GitHub runtime ZIP can be installed after administrator authentication. **Roll back runtime** restores the previous installed code, not personal settings. Reopen the Control Center and reboot or log out/in to refresh the tray after either operation. Releases that change system integration require the manual installer. See [update manager](docs/updates.md).
+
+Maintainers: GitHub Actions automatically builds and attaches runtime packages for explicitly approved compatible releases. See the [release workflow instructions](docs/updates.md#maintainer).

@@ -1,0 +1,83 @@
+name: Build runtime release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (also supports drafts with an existing Git tag)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Validate release tag
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 1
+      - name: Check out exact release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify source version and runtime eligibility
+        id: eligibility
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from gui.updater import installed
+          tag = os.environ['RELEASE_TAG']
+          if installed(Path('.')) != tag:
+              raise SystemExit('Release tag does not match main.py VERSION')
+          marker = Path('.github/runtime-release.txt')
+          eligible = marker.is_file() and marker.read_text().strip() == tag
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'eligible={str(eligible).lower()}\n')
+          if not eligible:
+              print('No explicit runtime approval for this version; manual installation only.')
+          PY
+      - name: Validate source and run regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m compileall -q main.py core drivers gui tests tools
+          bash -n install.sh
+          bash -n install-gui.sh
+          bash -n uninstall.sh
+          for suite in core controller configuration mapping service profiles gui_config live badge updater; do
+            python -m unittest discover -s tests -p "test_${suite}.py"
+          done
+      - name: Build and verify runtime package
+        if: steps.eligibility.outputs.eligible == 'true'
+        shell: bash
+        run: |
+          mkdir -p dist
+          python tools/build-runtime.py "dist/Pi-Deck-Input-${RELEASE_TAG}-runtime.zip"
+          python -m zipfile -t "dist/Pi-Deck-Input-${RELEASE_TAG}-runtime.zip"
+      - name: Attach runtime package to release
+        if: steps.eligibility.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release upload "$RELEASE_TAG" "dist/Pi-Deck-Input-${RELEASE_TAG}-runtime.zip" --repo "$GITHUB_REPOSITORY"
