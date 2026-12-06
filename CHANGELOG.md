@@ -1,3 +1,12 @@
+## v0.8.0 — Live pointer and scroll tuning
+
+- Preview four numeric tuning settings through the existing restricted local socket.
+- Restore saved tuning without restarting. Preview changes are temporary until saved; closing the window does not revert them.
+- Apply tuning-only changes without restarting when the running driver acknowledges them; other settings or unavailable live control use the existing restart path.
+- Widened vertical scrollbars from 12 to 16 CSS pixels for stylus use.
+- Added validation, socket and save-path regression tests. Physical testing pending.
+- No new dependencies or integration changes; schema-1 runtime compatible.
+
 ## v0.7.7 — Persistent settings scrollbars
 
 - Disabled overlay scrolling on every settings page, including all four inner profile tabs.

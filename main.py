@@ -14,7 +14,7 @@ from core.pointer import Pointer, Wheel
 from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.7.7'
+VERSION = '0.8.0'
 
 
 class Controller:
@@ -29,6 +29,10 @@ class Controller:
         self.hub = [Button(name) for name in
                     ('Dual L Red', 'Dual L Blue', 'Dual R Red', 'Dual R Blue')]
         self.online = dict.fromkeys(('Joystick', 'Scroll', 'PbHub'), False)
+
+    def reset_tuning(self):
+        self.pointer.reset()
+        self.wheel.reset()
 
     def connection(self, name, online):
         if self.online[name] != online:
@@ -116,7 +120,7 @@ def main(stop=None):
                 now = time.monotonic()
                 dt = min(now - last_time, 0.05)
                 last_time = now
-                if live: live.poll(controller.profiles)
+                if live: live.poll(controller.profiles, controller.reset_tuning)
                 controller.tick(now, dt)
                 stop.wait(1 / s.POLL_RATE)
         finally:

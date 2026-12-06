@@ -2,7 +2,7 @@
 
 Run `sudo bash install.sh` then `sudo bash install-gui.sh` from the checkout. The latter installs optional GTK3 and Ayatana indicator packages. Open Accessories > Pi-Deck-Input. Run the GUI as your normal desktop user, not sudo. Daily changes use the authorized group described below; uninstall requires administrator authentication via pkexec. A desktop polkit authentication agent must be running. If authentication fails, use the existing terminal workflow.
 
-Pointer, Buttons and Profiles edit installed configuration. Apply saves settings and restarts the service. Existing settings outside the GUI are retained; comments in the override file are not retained. Custom starts with desktop mappings and has a gold LED. Profile cycling now includes Custom.
+Pointer, Buttons and Profiles edit installed configuration. Apply saves settings. Tuning-only changes are applied live when possible; other changes restart the service. Existing settings outside the GUI are retained; comments in the override file are not retained. Custom starts with desktop mappings and has a gold LED. Profile cycling now includes Custom.
 
 System lets you start, stop and restart the service, toggle the tray, check releases and uninstall. The tray is opt-in and per desktop user; it needs a StatusNotifier-compatible panel. Its Next profile action changes the active profile live without restarting the driver.
 
@@ -53,3 +53,10 @@ Use `save(False,3.5)` to disable the badge. No service restart is needed. After 
 All scrollable settings pages, including each inner profile tab, use traditional non-overlay vertical scrollbars. A contrasting thumb is visible whenever the page overflows; short pages do not show an unnecessary scrollbar. Horizontal scrolling is disabled.
 
 The existing GTK3 Ayatana tray implementation is retained on Trixie. The newer `gir1.2-ayatanaappindicatorglib-2.0` is listed for Debian Forky and Sid, not Trixie, in the Debian package index. Do not mix unstable Debian repositories into Raspberry Pi OS to resolve the deprecation warning. The warning remains harmless for the validated tray implementation. Revisit the migration when a supported package is available.
+
+
+### v0.8.0: live tuning
+
+On Pointer, edit pointer speed, dead zone, acceleration or scroll sensitivity and select **Preview tuning**. The running driver applies all four values together, without changing the saved file or active profile. **Restore saved tuning** restores the running values from disk; the fields retain unsaved edits. Closing the window does not undo a preview. A driver restart also restores saved values.
+
+**Apply settings** saves all edited fields. If only the four live tuning settings changed, the driver acknowledges the new values without restarting. Other changes (including inversion, calibration, device enablement and button mappings) use the normal restart path. If live control is unavailable, saving falls back to restarting. The footer reports which path was used. Live tuning requires the installed service and existing authorization group; manual driver runs still use configuration files. Invalid values are rejected as a group. Vertical scrollbars are now nominally 16 CSS pixels wide.

@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from core import settings as s
 from core.actions import NAMES
-from core.live import request
+from core.live import request, request_tune, tuning, TUNING
 from gui.config_io import encode, validate
 from gui import profile_badge as badge
 import gi
@@ -15,7 +15,7 @@ from gi.repository import Gtk, GLib, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,7,7)
+VERSION=(0,8,0)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -42,9 +42,9 @@ STYLE = b"""
 .pi-deck .deck-danger { color: #ffaaaa; }
 .pi-deck separator { background-color: #3b4a54; min-height: 1px; }
 .pi-deck label link { color: #55e4df; }
-.pi-deck scrollbar.vertical { background-color: #11171c; border: none; min-width: 12px; }
-.pi-deck scrollbar.vertical trough { background-color: #11171c; min-width: 12px; }
-.pi-deck scrollbar.vertical slider { background-color: #70848e; border: 1px solid #11171c; border-radius: 6px; min-width: 10px; min-height: 32px; }
+.pi-deck scrollbar.vertical { background-color: #11171c; border: none; min-width: 16px; }
+.pi-deck scrollbar.vertical trough { background-color: #11171c; min-width: 16px; }
+.pi-deck scrollbar.vertical slider { background-color: #70848e; border: 1px solid #11171c; border-radius: 8px; min-width: 14px; min-height: 36px; }
 .pi-deck scrollbar.vertical slider:hover, .pi-deck scrollbar.vertical slider:active { background-color: #55e4df; }
 """
 
@@ -84,7 +84,7 @@ def confirm(parent,message):
     d=Gtk.MessageDialog(transient_for=parent,modal=bool(parent),message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=message); result=d.run(); d.destroy(); return result==Gtk.ResponseType.OK
 
 def save(data):
-    text=encode(data); validate(text,ROOT); admin('save',text)
+    text=encode(data); validate(text,ROOT); return admin('save',text).stdout.strip()
 
 def failure(exc): return getattr(exc,'stderr',None) or str(exc)
 
@@ -124,7 +124,14 @@ class Window(Gtk.ApplicationWindow):
             else:
                 w=Gtk.SpinButton.new_with_range(lo,hi,1 if isinstance(default,int) else .05); w.set_digits(0 if isinstance(default,int) else 2); w.set_value(value); getter=w.get_value_as_int if isinstance(default,int) else w.get_value
             row.pack_end(w,False,False,0); box.pack_start(row,False,False,0); self.fields.append((section,key,getter,value))
-        p=page('Pointer'); heading(p,'Joystick')
+        p=page('Pointer'); heading(p,'Live tuning')
+        hint=Gtk.Label(label='Preview speed, dead zone, acceleration and scroll sensitivity without restarting. Apply saves changes.',xalign=0)
+        hint.set_line_wrap(True); p.pack_start(hint,False,False,0)
+        tuning_buttons=Gtk.Box(spacing=8)
+        for caption, callback in (('Preview tuning', self.preview_tuning), ('Restore saved tuning', self.restore_tuning)):
+            button=Gtk.Button(label=caption); button.connect('clicked',callback); tuning_buttons.pack_start(button,False,False,0)
+        p.pack_start(tuning_buttons,False,False,0)
+        heading(p,'Joystick')
         for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
         heading(p,'Scroll wheel')
         for key,label in [('sensitivity','Scroll sensitivity'),('invert','Invert scroll'),('enabled','Enable scroll')]: field(p,'scroll',key,label)
@@ -174,7 +181,7 @@ class Window(Gtk.ApplicationWindow):
         footer=style(Gtk.Box(spacing=10),'deck-footer')
         self.notice=style(Gtk.Label(label='Ready',xalign=0),'deck-muted'); self.notice.set_ellipsize(Pango.EllipsizeMode.END)
         footer.pack_start(self.notice,True,True,0)
-        b=style(Gtk.Button(label='Apply settings & restart service'),'deck-primary'); b.connect('clicked',self.apply); footer.pack_end(b,False,False,0)
+        b=style(Gtk.Button(label='Apply settings'),'deck-primary'); b.connect('clicked',self.apply); footer.pack_end(b,False,False,0)
         outer.pack_end(footer,False,False,0)
         self.refresh(); self.show_all(); self.timer=GLib.timeout_add_seconds(2,self.refresh_profile); self.connect("destroy",lambda *_:GLib.source_remove(self.timer)); self.refresh_profile()
     def refresh_profile(self):
@@ -195,17 +202,29 @@ class Window(Gtk.ApplicationWindow):
     def service(self,action):
         try: admin(action); self.refresh(); self.refresh_profile(); self.notice.set_text('Service command completed: '+action)
         except Exception as e: dialog(self,failure(e),True)
+    def preview_tuning(self,_):
+        try:
+            values={key:getter() for section,key,getter,_ in self.fields
+                    if section in ('joystick','scroll') and key in TUNING}
+            request_tune(values)
+            self.notice.set_text('Temporary tuning active. Apply to save, or restore saved tuning.')
+        except Exception as e: dialog(self,failure(e),True)
+    def restore_tuning(self,_):
+        try:
+            request_tune(tuning(effective()))
+            self.notice.set_text('Saved tuning restored. Unsaved field edits remain.')
+        except Exception as e: dialog(self,failure(e),True)
     def apply(self,_):
         try:
             data=read()
             for section,key,getter,original in self.fields:
                 if getter()!=original: data.setdefault(section,{})[key]=getter()
-            save(data)
+            result=save(data)
             # Refresh baseline only after a successful save, so subsequent edits
             # (including returning to the original value) are persisted.
             self.fields = [(section,key,getter,getter()) for section,key,getter,_ in self.fields]
             self.refresh(); self.refresh_profile()
-            self.notice.set_text('Settings saved. Driver restarted.')
+            self.notice.set_text('Settings saved live.' if result=='live' else 'Settings saved. Driver restarted.')
         except Exception as e: dialog(self,failure(e),True)
     def check(self,b):
         b.set_sensitive(False)

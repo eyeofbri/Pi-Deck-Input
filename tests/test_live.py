@@ -138,3 +138,51 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(c.filter(held,held,.4,True),(idle,False))
         c.filter(idle,idle,.5,True)
         self.assertEqual(c.filter(held,held,.6,True),(idle,True))
+
+class TuningTests(unittest.TestCase):
+    def setUp(self):
+        from core.live import tuning, tune
+        self.original=tuning()
+        self.addCleanup(tune,self.original)
+
+    def test_tuning_changes_pointer_and_wheel(self):
+        from core.live import tune
+        from core.pointer import Pointer, Wheel
+        tune(dict(self.original,max_speed=500,sensitivity=2.0))
+        self.assertEqual(abs(Pointer().update(254,s.CENTER_Y,.02)[0]),10)
+        self.assertEqual(abs(Wheel().update(1)),2)
+
+    def test_invalid_values_are_atomic(self):
+        from core.live import tune,tuning
+        for invalid in ({'max_speed':1},dict(self.original,max_speed=True),dict(self.original,sensitivity=float('nan')),dict(self.original,max_speed=500,dead_zone=101),dict(self.original,other=1)):
+            with self.assertRaises(ValueError): tune(invalid)
+            self.assertEqual(tuning(),self.original)
+
+    def test_dead_zone_respects_current_calibration(self):
+        from core.live import tune,tuning
+        with patch.object(s,'CENTER_X',15):
+            with self.assertRaises(ValueError): tune(dict(self.original,dead_zone=20))
+        self.assertEqual(tuning(),self.original)
+
+    def test_socket_acknowledges_tuning_and_rejects_bad_request(self):
+        from core.live import request_tune,tuning,tune_command
+        from types import SimpleNamespace
+        profiles=SimpleNamespace(active='desktop',pending=None)
+        with tempfile.TemporaryDirectory() as d:
+            live=Live(str(Path(d)/'sock'))
+            resets=[]
+            def exchange(command):
+                replies=[]
+                t=threading.Thread(target=lambda:replies.append(request(command,live.path)))
+                t.start()
+                while t.is_alive(): live.poll(profiles,lambda:resets.append(True)); t.join(.001)
+                return replies[0]
+            try:
+                changed=dict(self.original,max_speed=650)
+                self.assertEqual(exchange(tune_command(changed))['tuning'],changed)
+                self.assertEqual(resets,[True])
+                self.assertTrue(exchange('tune:{"max_speed":0}')['error'])
+                self.assertEqual(tuning(),changed)
+                self.assertEqual(resets,[True])
+                self.assertEqual(exchange('status')['active'],'desktop')
+            finally: live.close()

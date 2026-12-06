@@ -3,7 +3,43 @@ import os
 import socket
 import json
 from pathlib import Path
+from core import settings as s
 PATH = '/run/pi-deck-input/control.sock'
+# Only these numeric settings may be changed in a running driver.
+TUNING = {key: s.SCHEMA[section][key] for section, key in (
+    ('joystick', 'max_speed'), ('joystick', 'response_curve'),
+    ('joystick', 'dead_zone'), ('scroll', 'sensitivity'))}
+TUNING_NAMES = {spec[0] for spec in TUNING.values()}
+
+def tuning(values=None):
+    return {key: getattr(s, spec[0]) if values is None else values[spec[0]]
+            for key, spec in TUNING.items()}
+
+def tune(values):
+    if not isinstance(values, dict) or set(values) != set(TUNING):
+        raise ValueError('Expected all four tuning values')
+    changes = {}
+    for key, (name, default, lo, hi) in TUNING.items():
+        value = values[key]
+        if (type(value) is not int if type(default) is int else type(value) not in (int, float)) or not lo <= value <= hi:
+            raise ValueError('Invalid tuning value: ' + key)
+        changes[name] = value
+    for center in (s.CENTER_X, s.CENTER_Y):
+        if min(center-s.MIN_VALUE, s.MAX_VALUE-center) <= changes['DEAD_ZONE']:
+            raise ValueError('Dead zone exceeds running calibration range')
+    # All validation precedes mutation; this runs on the input polling thread.
+    for name, value in changes.items():
+        setattr(s, name, value)
+
+def tune_command(values):
+    return 'tune:' + json.dumps(values, separators=(',', ':'), allow_nan=False)
+
+def request_tune(values, path=PATH):
+    result = request(tune_command(values), path)
+    if result.get('error') or result.get('tuning') != values:
+        raise ValueError(result.get('error') or 'Driver did not acknowledge tuning')
+    return result
+
 
 class Live:
     def __init__(self, path=PATH):
@@ -16,16 +52,23 @@ class Live:
         except BaseException:
             self.sock.close()
             raise
-    def poll(self, profiles):
+    def poll(self, profiles, on_tune=None):
         for _ in range(8):
-            try: data, sender = self.sock.recvfrom(128)
+            try: data, sender = self.sock.recvfrom(513)
             except BlockingIOError: break
             command = data.decode('ascii', errors='replace')
-            if command == 'next': profiles.request_next()
+            error = None
+            if len(data) > 512: continue
+            if command.startswith('tune:'):
+                try:
+                    tune(json.loads(command[5:]))
+                    if on_tune: on_tune()
+                except (ValueError, TypeError) as exc: error = str(exc)
+            elif command == 'next': profiles.request_next()
             elif command.startswith('select:') and command[7:] in ('desktop','creative','media','custom'): profiles.pending = command[7:]
             elif command != 'status': continue
             if sender:
-                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending}).encode(), sender)
+                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending,'tuning':tuning(),'error':error}).encode(), sender)
                 except OSError: pass
     def close(self):
         self.sock.close()

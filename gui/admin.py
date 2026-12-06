@@ -3,6 +3,8 @@ import os, sys, tempfile, subprocess
 from pathlib import Path
 sys.path.insert(0, '/opt/pi-deck-input')
 from gui.config_io import validate
+from core import settings as s
+from core.live import tuning, request_tune, TUNING_NAMES
 ROOT=Path('/opt/pi-deck-input')
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 def main():
@@ -17,15 +19,28 @@ def run():
     if action=='save':
         text=sys.stdin.read(65537)
         if len(text)>65536: raise ValueError('Configuration too large')
-        validate(text, ROOT)
+        new_values=validate(text, ROOT)
+        old_values=s.load(ROOT)
         old=CFG.read_bytes()
         def replace(content):
             with tempfile.NamedTemporaryFile(dir=CFG.parent,delete=False) as f:
                 name=f.name; f.write(content); os.fchmod(f.fileno(),0o644)
             os.replace(name,CFG)
         replace(text.encode())
-        try: subprocess.run(['/usr/bin/systemctl','restart','pi-deck-input'],check=True)
-        except subprocess.CalledProcessError:
+        changed={key for key in new_values if new_values[key]!=old_values[key]}
+        try:
+            if changed <= TUNING_NAMES:
+                try:
+                    request_tune(tuning(new_values))
+                    print('live')
+                    return
+                except (OSError, ValueError):
+                    # If the driver is stopped or a live command cannot be
+                    # acknowledged, retain the original save/restart behavior.
+                    pass
+            subprocess.run(['/usr/bin/systemctl','restart','pi-deck-input'],check=True)
+            print('restart')
+        except Exception:
             replace(old); subprocess.run(['/usr/bin/systemctl','restart','pi-deck-input']); raise
     elif action in ('start','stop','restart'):
         subprocess.run(['/usr/bin/systemctl',action,'pi-deck-input'],check=True)
