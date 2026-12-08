@@ -1,3 +1,13 @@
+## v0.8.3 — Control Center polish and issue reporting
+
+- Add common action menus and per-profile factory mapping resets.
+- Mute Apply settings when no staged driver configuration changes remain; remove footer background.
+- Strengthen headings, display active profile on two lines in its corresponding color, and move the color key above profile selection.
+- Add profile swatches to the startup selector and center About content.
+- Add reviewable issue reports, optional validated configuration and filtered connection events, clipboard/file export and GitHub issue templates.
+- Preserve schema-1 runtime compatibility; no new dependencies or privileges.
+- 95 automated regression tests passed locally; actual GTK and GitHub issue rendering pending.
+
 ## v0.8.2 — Expanded live configuration
 
 - Save mappings across all four profiles without restarting the driver when live control is available. Changes activate after all physical and output button states are released; the current profile is preserved.

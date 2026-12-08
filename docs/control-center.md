@@ -76,3 +76,11 @@ Edit mappings in any of the four profile tabs, then select **Apply settings**. T
 **Restore saved** cancels any scheduled automatic preview and restores the four live tuning values in the driver, the numeric entries and their sliders. Unrelated edits are retained. **Preview** is disabled when Auto-preview is enabled; neither preview mode saves changes. Apply settings saves them. Closing the application still does not undo an active temporary preview.
 
 The GTK3 program name now matches `pi-deck-input.desktop` and the installed `pi-deck-input` icon. The D-Bus application ID, tray icon names and existing desktop launcher remain unchanged. Close and reopen Control Center after installing; log out or reboot if the panel still caches the old icon. The actual taskbar rendering must be verified on labwc/wf-panel-pi.
+
+## v0.8.3 interface and issue reporting
+
+Use the dropdown beside a button mapping to choose a common action, or use the reset icon to restore the shipped default for that specific profile and button. The text field still accepts custom supported shortcuts. Neither action saves until Apply settings is clicked. Apply is muted when staged driver settings match saved values. Desktop preferences continue saving independently. Restore saved resets tuning fields and running values; if you manually return fields to saved values while a previous temporary preview is active, use Restore saved to reset the driver as well.
+
+The header shows the current numbered profile in two lines, using readable colors corresponding to the LED colors. The Profiles tab shows the color key first and includes colored squares in the startup selector.
+
+Report Issues is available in System → Application management and About. Review the report before copying, saving or opening GitHub. The default summary includes application/system details, configured hardware and live control status, not a physical I2C scan. Saved configuration and filtered recent connection events are optional and off by default. Only the short summary is included in the GitHub issue URL; use Copy report or Save report to share optional details manually. Exported files have owner-only permissions. No telemetry, credentials, raw journal output or automatic issue submission. If journal access is restricted, the report says that no readable matching events were found.

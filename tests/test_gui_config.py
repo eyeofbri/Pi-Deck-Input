@@ -81,3 +81,47 @@ class MappingSaveTests(unittest.TestCase):
         self.assertEqual(edited['center_x'],120)
         self.assertEqual(edited['joystick'],'none')
         self.assertEqual(result[-2:],fields[-2:])
+
+class PolishTests(unittest.TestCase):
+    def test_presets_are_supported(self):
+        from gui.config_io import COMMON_ACTIONS
+        from core.actions import parse
+        for _, entries in COMMON_ACTIONS:
+            for _, action in entries: parse(action)
+        self.assertTrue({'left_click','right_click','middle_click'} <= {action for _,entries in COMMON_ACTIONS for _,action in entries})
+    def test_defaults_ignore_local_overrides(self):
+        from gui.config_io import factory_mapping
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); (root/'config.toml').write_text('[profile_creative]\ndual_r_red="ctrl+z"\n'); (root/'config.local.toml').write_text('[profile_creative]\ndual_r_red="none"\n')
+            self.assertEqual(factory_mapping('profile_creative','dual_r_red',root),'ctrl+z')
+            self.assertEqual(factory_mapping('profile_media','dual_r_red',root),'volume_down')
+    def test_dirty_reverts_and_other_fields(self):
+        from gui.config_io import dirty_fields
+        edited=[1,'none']; fields=[('a','b',lambda:edited[0],1),('c','d',lambda:edited[1],'none')]
+        self.assertFalse(dirty_fields(fields)); edited[1]='escape'; self.assertTrue(dirty_fields(fields)); edited[0]=2; edited[1]='none'; self.assertTrue(dirty_fields(fields)); edited[0]=1; self.assertFalse(dirty_fields(fields))
+    def test_invalid_field_stays_dirty(self):
+        from gui.config_io import dirty_fields
+        self.assertTrue(dirty_fields([('a','b',lambda:int(''),1)]))
+    def test_profile_colors_cover_all_profiles(self):
+        from gui.config_io import PROFILE_COLORS
+        self.assertEqual(set(PROFILE_COLORS),set(s.PROFILE_NAMES)); self.assertEqual(len(set(PROFILE_COLORS.values())),4)
+    def test_summary_allowlists(self):
+        from gui.config_io import diagnostic_summary
+        text=diagnostic_summary('v0.8.3',dict(s.DEFAULTS,SECRET='private'), 'active', {'active':'creative','secret':'private'}, {'OS':'debian 13','hostname':'private'})
+        self.assertIn('0x63',text); self.assertIn('creative',text); self.assertIn('not checked',text); self.assertNotIn('private',text)
+    def test_summary_opt_out_and_missing(self):
+        from gui.config_io import diagnostic_summary
+        self.assertEqual(diagnostic_summary('v0.8.3',{},'',{}, {},False,False),'## Environment\n- Pi-Deck-Input: v0.8.3')
+        self.assertIn('Unavailable',diagnostic_summary('v0.8.3',{},'unknown',{},{}))
+    def test_logs_only_known_events(self):
+        from gui.config_io import safe_log_events
+        self.assertEqual(safe_log_events('private hostname\nJoystick: connected\nDual R Red: ctrl+c\nPbHub: I2C error\nJoystick: connected SECRET'),'Joystick: connected\nPbHub: I2C error')
+    def test_issue_url_encodes_and_bounds(self):
+        from gui.config_io import issue_url
+        from urllib.parse import urlparse, parse_qs
+        url=issue_url('A & B'); self.assertIn('A & B',parse_qs(urlparse(url).query)['body'][0]); self.assertEqual(issue_url('x'*2000),'https://github.com/eyeofbri/Pi-Deck-Input/issues/new')
+    def test_report_export_private(self):
+        from gui.config_io import save_report
+        import stat
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'report.txt'; p.write_text('old'); p.chmod(0o644); save_report(p,'new'); self.assertEqual(p.read_text(),'new'); self.assertEqual(stat.S_IMODE(p.stat().st_mode),0o600)
