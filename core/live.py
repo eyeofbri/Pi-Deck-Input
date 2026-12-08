@@ -4,6 +4,7 @@ import socket
 import json
 from pathlib import Path
 from core import settings as s
+from core.actions import NAMES, parse
 PATH = '/run/pi-deck-input/control.sock'
 # Only these numeric settings may be changed in a running driver.
 TUNING = {key: s.SCHEMA[section][key] for section, key in (
@@ -41,6 +42,27 @@ def request_tune(values, path=PATH):
     return result
 
 
+MAPPING_NAMES = {spec[0] for section in ('mapping','profile_creative','profile_media','profile_custom')
+                 for spec in s.SCHEMA[section].values()}
+MAX_MESSAGE = 2048
+
+def mappings(values):
+    return {name: values[name] for name in sorted(MAPPING_NAMES)}
+
+def validate_mappings(values):
+    if not isinstance(values, dict) or set(values) != MAPPING_NAMES:
+        raise ValueError('Expected all four profile mappings')
+    for action in values.values():
+        parse(action)
+    return dict(values)
+
+def request_mappings(values, path=PATH):
+    values = validate_mappings(values)
+    result = request('mapping:' + json.dumps(values, separators=(',', ':')), path)
+    if result.get('error') or result.get('mapping_queued') is not True:
+        raise ValueError(result.get('error') or 'Driver did not acknowledge mappings')
+    return result
+
 class Live:
     def __init__(self, path=PATH):
         self.path = path
@@ -54,21 +76,27 @@ class Live:
             raise
     def poll(self, profiles, on_tune=None):
         for _ in range(8):
-            try: data, sender = self.sock.recvfrom(513)
+            try: data, sender = self.sock.recvfrom(MAX_MESSAGE+1)
             except BlockingIOError: break
             command = data.decode('ascii', errors='replace')
             error = None
-            if len(data) > 512: continue
+            if len(data) > MAX_MESSAGE: continue
+            queued = False
             if command.startswith('tune:'):
                 try:
                     tune(json.loads(command[5:]))
                     if on_tune: on_tune()
                 except (ValueError, TypeError) as exc: error = str(exc)
+            elif command.startswith('mapping:'):
+                try:
+                    profiles.pending_mapping = validate_mappings(json.loads(command[8:]))
+                    queued = True
+                except (ValueError, TypeError) as exc: error = str(exc)
             elif command == 'next': profiles.request_next()
             elif command.startswith('select:') and command[7:] in ('desktop','creative','media','custom'): profiles.pending = command[7:]
             elif command != 'status': continue
             if sender:
-                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending,'tuning':tuning(),'error':error}).encode(), sender)
+                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending,'tuning':tuning(),'error':error,'mapping_queued':queued,'mapping_pending':getattr(profiles,'pending_mapping',None) is not None}).encode(), sender)
                 except OSError: pass
     def close(self):
         self.sock.close()

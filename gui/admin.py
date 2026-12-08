@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, '/opt/pi-deck-input')
 from gui.config_io import validate
 from core import settings as s
-from core.live import tuning, request_tune, TUNING_NAMES
+from core.live import tuning, request_tune, TUNING_NAMES, MAPPING_NAMES, mappings, request_mappings
 ROOT=Path('/opt/pi-deck-input')
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 def main():
@@ -29,10 +29,14 @@ def run():
         replace(text.encode())
         changed={key for key in new_values if new_values[key]!=old_values[key]}
         try:
-            if changed <= TUNING_NAMES:
+            if changed <= (TUNING_NAMES | MAPPING_NAMES):
                 try:
                     request_tune(tuning(new_values))
-                    print('live')
+                    if changed & MAPPING_NAMES:
+                        request_mappings(mappings(new_values))
+                        print('live-mapping')
+                    else:
+                        print('live')
                     return
                 except (OSError, ValueError):
                     # If the driver is stopped or a live command cannot be

@@ -7,16 +7,21 @@ sys.path.insert(0,str(ROOT))
 from core import settings as s
 from core.actions import NAMES
 from core.live import request, request_tune, tuning, TUNING
-from gui.config_io import encode, validate
+from gui.config_io import encode, validate, restore_tuning_fields
 from gui import profile_badge as badge
 from gui import updater
 import gi
 gi.require_version('Gtk','3.0')
-from gi.repository import Gtk, GLib, Gio, GdkPixbuf, Gdk, Pango
+from gi.repository import GLib
+# GTK3 Wayland uses the program name to identify the running toplevel.
+# Match the existing installed pi-deck-input.desktop and themed icon.
+GLib.set_prgname('pi-deck-input')
+GLib.set_application_name('Pi-Deck-Input')
+from gi.repository import Gtk, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,8,1)
+VERSION=(0,8,2)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -128,7 +133,7 @@ class Window(Gtk.ApplicationWindow):
         style(self, "pi-deck")
         provider=Gtk.CssProvider(); provider.load_from_data(STYLE)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.values=effective(); self.fields=[]; self.prefs=updater.preferences(); self.preview_timer=None; self.checking=False; self.closed=False
+        self.values=effective(); self.fields=[]; self.tuning_setters={}; self.restoring_tuning=False; self.prefs=updater.preferences(); self.preview_timer=None; self.checking=False; self.closed=False
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
         head=style(Gtk.Box(spacing=12),'deck-header')
         head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,40,40,True)),False,False,0)
@@ -197,6 +202,13 @@ class Window(Gtk.ApplicationWindow):
                 minus.connect('clicked',lambda _:bump(-step)); plus.connect('clicked',lambda _:bump(step))
                 w.pack_start(minus,False,False,0); w.pack_start(entry,False,False,0); w.pack_start(plus,False,False,0)
                 entry_handler=entry.connect('changed',typed); adj.connect('value-changed',adjusted)
+                def restore_value(n):
+                    adj.set_value(n)
+                    # Also replace invalid/unfinished text if adjustment was unchanged.
+                    entry.handler_block(entry_handler)
+                    try: entry.set_text(str(n) if not integer else str(int(n)))
+                    finally: entry.handler_unblock(entry_handler)
+                self.tuning_setters[key]=restore_value
             elif options:
                 w=Gtk.ComboBoxText(); [w.append(x, CHORD_LABELS[x] if key == 'chord' else badge.label(x) if section == 'profiles' and key == 'active' else x.replace('_',' ').title()) for x in options]; w.set_active_id(value); getter=w.get_active_id
             elif isinstance(default,bool):
@@ -212,7 +224,8 @@ class Window(Gtk.ApplicationWindow):
         tuning_buttons=Gtk.Box(spacing=8)
         for caption, callback in (('Preview', self.preview_tuning), ('Restore saved', self.restore_tuning)):
             button=Gtk.Button(label=caption); button.connect('clicked',callback); tuning_buttons.pack_start(button,False,False,0)
-        auto=Gtk.CheckButton(label='Auto-preview'); auto.set_active(self.prefs['auto_preview']); auto.connect('toggled',self.toggle_preview); tuning_buttons.pack_start(auto,False,False,0)
+            if caption=='Preview': self.preview_button=button; button.set_sensitive(not self.prefs['auto_preview'])
+        auto=Gtk.CheckButton(label='Auto-preview'); auto.set_active(self.prefs['auto_preview']); auto.set_tooltip_text('Preview changes automatically without saving. Apply settings to keep them.'); auto.connect('toggled',self.toggle_preview); tuning_buttons.pack_start(auto,False,False,0)
         p.pack_start(tuning_buttons,False,False,0)
         heading(p,'Joystick')
         for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
@@ -278,6 +291,8 @@ class Window(Gtk.ApplicationWindow):
     def refresh_profile(self):
         try:
             result=request("status"); self.active.set_text("Profile: "+badge.label(result["active"])+(" → "+badge.label(result["pending"]) if result["pending"] else ""))
+            if self.notice.get_text()=='Settings saved live. Release held buttons to activate mappings.' and not result.get('mapping_pending'):
+                self.notice.set_text('Settings saved live. Button mappings active.')
         except (OSError,ValueError): self.active.set_text("Profile: unavailable")
         return True
     def next_profile(self,_):
@@ -303,8 +318,13 @@ class Window(Gtk.ApplicationWindow):
     def restore_tuning(self,_):
         self.cancel_preview()
         try:
-            request_tune(tuning(effective()))
-            self.notice.set_text('Saved tuning restored. Unsaved field edits remain.')
+            saved=tuning(effective())
+            request_tune(saved)
+            self.restoring_tuning=True
+            try:
+                self.fields=restore_tuning_fields(self.fields,self.tuning_setters,saved)
+            finally: self.restoring_tuning=False
+            self.notice.set_text('Saved tuning restored.')
         except Exception as e: dialog(self,failure(e),True)
     def apply(self,_):
         self.cancel_preview()
@@ -317,7 +337,7 @@ class Window(Gtk.ApplicationWindow):
             # (including returning to the original value) are persisted.
             self.fields = [(section,key,getter,getter()) for section,key,getter,_ in self.fields]
             self.refresh(); self.refresh_profile()
-            self.notice.set_text('Settings saved live.' if result=='live' else 'Settings saved. Driver restarted.')
+            self.notice.set_text('Settings saved live. Release held buttons to activate mappings.' if result=='live-mapping' else 'Settings saved live.' if result=='live' else 'Settings saved. Driver restarted.')
         except Exception as e: dialog(self,failure(e),True)
     def cleanup(self,*_):
         self.closed=True
@@ -329,11 +349,13 @@ class Window(Gtk.ApplicationWindow):
         except OSError as e: self.notice.set_text(str(e))
     def toggle_preview(self,w):
         self.set_pref('auto_preview',w.get_active())
+        self.preview_button.set_sensitive(not w.get_active())
         if not w.get_active(): self.cancel_preview()
+        else: self.schedule_preview()
     def cancel_preview(self):
         if self.preview_timer: GLib.source_remove(self.preview_timer); self.preview_timer=None
     def schedule_preview(self,*_):
-        if not self.prefs['auto_preview']: return
+        if self.restoring_tuning or not self.prefs['auto_preview']: return
         self.cancel_preview(); self.preview_timer=GLib.timeout_add(250,self.auto_preview)
     def auto_preview(self):
         self.preview_timer=None
@@ -463,4 +485,7 @@ if __name__=='__main__':
     if '--tray-on' in sys.argv: set_tray(True)
     elif '--tray-off' in sys.argv: set_tray(False)
     elif '--tray' in sys.argv: tray()
-    else: App().run([sys.argv[0]])
+    else:
+        Gdk.set_program_class('pi-deck-input')
+        Gtk.Window.set_default_icon_name('pi-deck-input')
+        App().run([sys.argv[0]])

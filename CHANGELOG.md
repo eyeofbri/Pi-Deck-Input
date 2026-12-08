@@ -1,3 +1,13 @@
+## v0.8.2 — Expanded live configuration
+
+- Save mappings across all four profiles without restarting the driver when live control is available. Changes activate after all physical and output button states are released; the current profile is preserved.
+- Validate complete mapping requests and retain the normal restart fallback if live control is unavailable.
+- Restore saved tuning now synchronizes all four numeric entries and sliders, cancels queued previews and preserves unrelated edits.
+- Disable redundant Preview while Auto-preview is enabled; add explanatory tooltip.
+- Match the GTK3 program name to the existing desktop launcher and themed icon for running-window identification on Wayland.
+- Preserve schema-1 runtime update compatibility and existing tray assets.
+- Add ten automated regression tests (85 total). Physical testing pending.
+
 ## v0.8.1 — Smart updates and interface refinement
 
 - Added desktop-startup (tray), Control Center opening and configurable periodic release discovery.

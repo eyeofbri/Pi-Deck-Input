@@ -2,7 +2,7 @@
 
 Run `sudo bash install.sh` then `sudo bash install-gui.sh` from the checkout. The latter installs optional GTK3 and Ayatana indicator packages. Open Accessories > Pi-Deck-Input. Run the GUI as your normal desktop user, not sudo. Daily changes use the authorized group described below; uninstall requires administrator authentication via pkexec. A desktop polkit authentication agent must be running. If authentication fails, use the existing terminal workflow.
 
-Pointer, Buttons and Profiles edit installed configuration. Apply saves settings. Tuning-only changes are applied live when possible; other changes restart the service. Existing settings outside the GUI are retained; comments in the override file are not retained. Custom starts with desktop mappings and has a gold LED. Profile cycling now includes Custom.
+Pointer, Buttons and Profiles edit installed configuration. Apply saves settings. Tuning and button-mapping changes are applied live when possible; other changes restart the service. Existing settings outside the GUI are retained; comments in the override file are not retained. Custom starts with desktop mappings and has a gold LED. Profile cycling now includes Custom.
 
 System lets you start, stop and restart the service, toggle the tray, check releases and uninstall. The tray is opt-in and per desktop user; it needs a StatusNotifier-compatible panel. Its Next profile action changes the active profile live without restarting the driver.
 
@@ -63,8 +63,16 @@ On Pointer, edit pointer speed, dead zone, acceleration or scroll sensitivity an
 
 ## v0.8.1 interface refinements
 
-The four live tuning settings use one row each: label, slider, minus, editable number and plus. All share the same adjustment, retain the existing configuration limits and step sizes, and support Preview, Restore saved and Apply. Auto-preview is optional, off by default, and debounced by 250 ms. It does not save values; closing the window does not restore saved values. Restore saved cancels pending preview and restores driver values without replacing unsaved field edits.
+The four live tuning settings use one row each: label, slider, minus, editable number and plus. All share the same adjustment, retain the existing configuration limits and step sizes, and support Preview, Restore saved and Apply. Auto-preview is optional, off by default, and debounced by 250 ms. It does not save values; closing the window does not restore saved values. In v0.8.1, Restore saved cancelled pending preview and restored driver values without replacing unsaved field edits. See the v0.8.2 behavior below.
 
-Center X/Y retain their numeric spin buttons. Profile mappings remain text entries (including arbitrary supported key combinations); their device and button labels now share the same row. Mapping changes still require a restart.
+Center X/Y retain their numeric spin buttons. Profile mappings remain text entries (including arbitrary supported key combinations); their device and button labels now share the same row. In v0.8.1, mapping changes still required a restart.
 
 Native kinetic touch scrolling is explicitly enabled and non-control pointer drags have a fallback, while persistent 16px scrollbars remain. Test on your actual touch controller; sliders and other interactive widgets should not be intercepted by the fallback.
+
+## v0.8.2 live mappings and synchronized restore
+
+Edit mappings in any of the four profile tabs, then select **Apply settings**. The installed service validates and queues the complete mapping set. It applies the new mappings after all raw and debounced/output button states have been released, preserving the active profile. The next profile switch uses the updated mapping immediately. The dedicated profile switch remains reserved. Mapping edits are saved to disk before being sent to the driver; if the live socket cannot acknowledge them, the usual restart fallback is used. Hardware, calibration, startup profile, chord and other non-live settings still use the restart path.
+
+**Restore saved** cancels any scheduled automatic preview and restores the four live tuning values in the driver, the numeric entries and their sliders. Unrelated edits are retained. **Preview** is disabled when Auto-preview is enabled; neither preview mode saves changes. Apply settings saves them. Closing the application still does not undo an active temporary preview.
+
+The GTK3 program name now matches `pi-deck-input.desktop` and the installed `pi-deck-input` icon. The D-Bus application ID, tray icon names and existing desktop launcher remain unchanged. Close and reopen Control Center after installing; log out or reboot if the panel still caches the old icon. The actual taskbar rendering must be verified on labwc/wf-panel-pi.

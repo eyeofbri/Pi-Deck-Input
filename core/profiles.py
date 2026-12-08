@@ -13,6 +13,7 @@ class Profiles:
         self.active = s.ACTIVE_PROFILE
         self.switch = NAMES.index(s.PROFILE_SWITCH) if s.PROFILE_SWITCH != 'none' else None
         self.pending = None
+        self.pending_mapping = None
         chord = s.PROFILE_CHORD
         self.chord = None if chord == "none" else Chord((0 if chord.startswith("joystick") else 1, *( (2,3) if chord.endswith("_l") else (4,5))), s.PROFILE_CHORD_WINDOW / 1000, s.DEBUG)
         if self.chord:
@@ -56,6 +57,13 @@ class Profiles:
                 self.armed = False
                 self.request_next()
         self.output.buttons(states)
+        # Never replace a mapping under a physical or synthesized held action.
+        # Also wait out a consumed chord; ordinary profile cycling stays unchanged.
+        if self.pending_mapping is not None and not any(raw) and not any(states):
+            for name, value in self.pending_mapping.items():
+                setattr(s, name, value)
+            self.pending_mapping = None
+            self.apply()
         # A recognized chord is already suppressed in the output. Only
         # unrelated physical buttons can prevent a safe mapping change.
         ignored = self.chord.indices if self.chord and self.chord.phase == 'consumed' else ()

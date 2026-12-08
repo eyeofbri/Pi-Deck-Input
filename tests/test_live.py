@@ -186,3 +186,91 @@ class TuningTests(unittest.TestCase):
                 self.assertEqual(resets,[True])
                 self.assertEqual(exchange('status')['active'],'desktop')
             finally: live.close()
+
+
+class LiveMappingTests(unittest.TestCase):
+    def setUp(self):
+        from core.live import mappings, MAPPING_NAMES
+        self.original=mappings(vars(s))
+        self.addCleanup(lambda: vars(s).update(self.original))
+        self.f=tc.ControllerTests(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
+        self.profiles=self.f.c.profiles
+
+    def test_held_mouse_mapping_waits_for_release(self):
+        f=self.f; e=tc.e
+        f.bus.pressed.add((0x61,0x45)); f.tick()
+        self.assertEqual(f.mouse.events[-1],(e.EV_KEY,e.BTN_LEFT,1))
+        self.profiles.pending_mapping=dict(self.original,MAP_DUAL_L_RED='right_click')
+        f.tick()
+        self.assertIsNotNone(self.profiles.pending_mapping)
+        self.assertEqual(f.mouse.events,[(e.EV_KEY,e.BTN_LEFT,1)])
+        f.bus.pressed.clear(); f.tick()
+        self.assertIsNone(self.profiles.pending_mapping)
+        self.assertEqual(f.mouse.events[-1],(e.EV_KEY,e.BTN_LEFT,0))
+        f.bus.pressed.add((0x61,0x45)); f.tick()
+        self.assertEqual(f.mouse.events[-1],(e.EV_KEY,e.BTN_RIGHT,1))
+
+    def test_inactive_profile_mapping_preserves_active(self):
+        self.profiles.pending_mapping=dict(self.original,CREATIVE_DUAL_R_RED='ctrl+c')
+        self.f.tick()
+        self.assertEqual(self.profiles.active,'desktop')
+        self.profiles.request_next(); self.f.tick()
+        self.assertEqual(self.profiles.active,'creative')
+        self.f.bus.pressed.add((0x61,0x55)); self.f.tick()
+        self.assertIn((tc.e.EV_KEY,tc.e.KEY_C,1),self.f.keyboard.events)
+
+    def test_mapping_waits_for_raw_press_and_debounce(self):
+        f=self.f
+        self.profiles.pending_mapping=dict(self.original,MAP_DUAL_L_RED='right_click')
+        f.bus.pressed.add((0x61,0x45)); f.c.tick(f.now,.01); f.now+=.01
+        self.assertIsNotNone(self.profiles.pending_mapping)
+        f.tick(); self.assertIsNotNone(self.profiles.pending_mapping)
+        f.bus.pressed.clear(); f.tick(); self.assertIsNone(self.profiles.pending_mapping)
+
+    def test_mapping_validation_is_atomic(self):
+        from core.live import validate_mappings
+        for bad in ({},dict(self.original,MAP_DUAL_L_RED='arbitrary command'),dict(self.original,MAP_DUAL_L_RED=3),dict(self.original,unexpected='none')):
+            with self.assertRaises(ValueError): validate_mappings(bad)
+        self.assertEqual(validate_mappings(self.original),self.original)
+
+    def test_socket_queues_mapping_and_rejects_invalid(self):
+        from core.live import request_mappings, mappings
+        with tempfile.TemporaryDirectory() as d:
+            live=Live(str(Path(d)/'sock'))
+            try:
+                def exchange(fn):
+                    results=[]; errors=[]
+                    def work():
+                        try: results.append(fn())
+                        except Exception as exc: errors.append(exc)
+                    t=threading.Thread(target=work); t.start()
+                    while t.is_alive(): live.poll(self.profiles); t.join(.001)
+                    if errors: raise errors[0]
+                    return results[0]
+                new=dict(self.original,MAP_DUAL_R_RED='ctrl+alt+shift+super+f12')
+                self.assertTrue(exchange(lambda:request_mappings(new,live.path))['mapping_queued'])
+                self.assertEqual(self.profiles.pending_mapping,new)
+                self.assertTrue(exchange(lambda:request('mapping:{}',live.path))['error'])
+                self.assertEqual(self.profiles.pending_mapping,new)
+                self.f.tick()
+                self.assertFalse(exchange(lambda:request('status',live.path))['mapping_pending'])
+                self.assertEqual(mappings(vars(s)),new)
+            finally: live.close()
+
+    def test_mapping_does_not_override_reserved_switch(self):
+        from core.actions import NAMES
+        self.profiles.switch=NAMES.index('dual_r_red')
+        self.profiles.pending_mapping=dict(self.original,MAP_DUAL_R_RED='right_click')
+        self.f.tick()
+        self.assertEqual(self.f.c.output.actions[self.profiles.switch],('none',()))
+        self.assertEqual(s.MAP_DUAL_R_RED,'right_click')
+
+    def test_latest_mapping_wins_while_held(self):
+        f=self.f
+        f.bus.pressed.add((0x61,0x45)); f.tick()
+        self.profiles.pending_mapping=dict(self.original,MAP_DUAL_L_RED='right_click')
+        f.tick()
+        self.profiles.pending_mapping=dict(self.original,MAP_DUAL_L_RED='middle_click')
+        f.bus.pressed.clear(); f.tick()
+        f.bus.pressed.add((0x61,0x45)); f.tick()
+        self.assertEqual(f.mouse.events[-1],(tc.e.EV_KEY,tc.e.BTN_MIDDLE,1))
