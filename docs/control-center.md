@@ -60,3 +60,11 @@ The existing GTK3 Ayatana tray implementation is retained on Trixie. The newer `
 On Pointer, edit pointer speed, dead zone, acceleration or scroll sensitivity and select **Preview tuning**. The running driver applies all four values together, without changing the saved file or active profile. **Restore saved tuning** restores the running values from disk; the fields retain unsaved edits. Closing the window does not undo a preview. A driver restart also restores saved values.
 
 **Apply settings** saves all edited fields. If only the four live tuning settings changed, the driver acknowledges the new values without restarting. Other changes (including inversion, calibration, device enablement and button mappings) use the normal restart path. If live control is unavailable, saving falls back to restarting. The footer reports which path was used. Live tuning requires the installed service and existing authorization group; manual driver runs still use configuration files. Invalid values are rejected as a group. Vertical scrollbars are now nominally 16 CSS pixels wide.
+
+## v0.8.1 interface refinements
+
+The four live tuning settings use one row each: label, slider, minus, editable number and plus. All share the same adjustment, retain the existing configuration limits and step sizes, and support Preview, Restore saved and Apply. Auto-preview is optional, off by default, and debounced by 250 ms. It does not save values; closing the window does not restore saved values. Restore saved cancels pending preview and restores driver values without replacing unsaved field edits.
+
+Center X/Y retain their numeric spin buttons. Profile mappings remain text entries (including arbitrary supported key combinations); their device and button labels now share the same row. Mapping changes still require a restart.
+
+Native kinetic touch scrolling is explicitly enabled and non-control pointer drags have a fallback, while persistent 16px scrollbars remain. Test on your actual touch controller; sliders and other interactive widgets should not be intercepted by the fallback.

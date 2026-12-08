@@ -123,3 +123,97 @@ def rollback():
     if not BACKUP.is_dir(): raise ValueError('No previous runtime snapshot available')
     with tempfile.TemporaryDirectory(prefix='.pi-deck-rollback-',dir=ROOT.parent) as tmp:
         stage=Path(tmp)/'app'; shutil.copytree(BACKUP,stage,symlinks=True); swap(stage)
+
+# Desktop-only discovery. The privileged installer still revalidates the release.
+import fcntl
+import urllib.error
+
+DISCOVERY_URL = REPO + '/releases?per_page=30'
+DEFAULT_PREFS = {'startup': True, 'open': True, 'hours': 24, 'auto_preview': False}
+
+def desktop_path(cache=False):
+    base = os.environ.get('XDG_CACHE_HOME' if cache else 'XDG_CONFIG_HOME')
+    return Path(base or Path.home()/('.cache' if cache else '.config'))/'pi-deck-input'/('update-cache.json' if cache else 'updates.json')
+
+def read_json(path):
+    try:
+        data = json.loads(path.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError): return {}
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as f:
+        name = f.name
+        try: json.dump(data, f)
+        except BaseException: os.unlink(name); raise
+    try: os.replace(name, path)
+    finally: Path(name).unlink(missing_ok=True)
+
+def preferences():
+    raw = read_json(desktop_path()); p = DEFAULT_PREFS.copy()
+    for key in ('startup','open','auto_preview'):
+        if type(raw.get(key)) is bool: p[key] = raw[key]
+    if raw.get('hours') in (0,6,12,24,48): p['hours'] = raw['hours']
+    return p
+
+def save_preferences(p): write_json(desktop_path(), p)
+
+def cached(): return read_json(desktop_path(True))
+
+def candidate(state, current):
+    releases = state.get('releases', [])
+    valid = []
+    for obj in releases:
+        try:
+            if not obj.get('draft') and version(obj['tag_name']) > current: valid.append(obj)
+        except (ValueError, KeyError, AttributeError, TypeError): pass
+    if not valid: return None
+    obj = max(valid, key=lambda x:version(x['tag_name']))
+    try: asset(obj); ready = True
+    except (ValueError, KeyError, TypeError): ready = False
+    return obj['tag_name'], ready
+
+def discover(reason='open', path=None, now=None):
+    """Serialize requests across GUI and tray; never block another process."""
+    path = path or desktop_path(True); now = time.time() if now is None else now
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_suffix('.lock'), 'a') as lock:
+        try: fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: return read_json(path)
+        state = read_json(path)
+        if now < state.get('retry',0): return state
+        if state.get('attempt') and now-state['attempt'] < (60 if reason=='manual' else 1800): return state
+        attempts=[x for x in state.get('attempts',[]) if now-3600 < x <= now]
+        if len(attempts)>=12:
+            state.update(error='Local update-check budget reached',retry=min(attempts)+3601); write_json(path,state); return state
+        if reason=='periodic' and now-state.get('success',0) < preferences()['hours']*3600: return state
+        state['attempt'] = now; state['attempts']=attempts+[now]; write_json(path,state)
+        headers = {'User-Agent':'Pi-Deck-Input-Updater','Accept':'application/vnd.github+json'}
+        if state.get('etag'): headers['If-None-Match'] = state['etag']
+        try:
+            with urllib.request.urlopen(urllib.request.Request(DISCOVERY_URL,headers=headers),timeout=10) as r:
+                raw = r.read(1024*1024+1)
+                if len(raw)>1024*1024: raise ValueError('Release response too large')
+                releases=json.loads(raw)
+                if not isinstance(releases,list): raise ValueError('Invalid release response')
+                state.update(releases=releases,etag=r.headers.get('ETag',''),success=now,error='',retry=0,failures=0)
+                if r.headers.get('X-RateLimit-Remaining')=='0':
+                    try: state['retry']=max(now+60,float(r.headers.get('X-RateLimit-Reset',0))+1)
+                    except (ValueError,TypeError): state['retry']=now+60
+        except urllib.error.HTTPError as e:
+            if e.code==304: state.update(success=now,error='',retry=0,failures=0)
+            else:
+                failures=state.get('failures',0)+1
+                delay=min(3600,60*2**min(failures-1,6))
+                try: delay=max(delay,float(e.headers.get('Retry-After',0)))
+                except (ValueError,TypeError): pass
+                limited=e.code==429 or (e.code==403 and (e.headers.get('X-RateLimit-Remaining')=='0' or e.headers.get('Retry-After')))
+                if limited:
+                    try: delay=max(delay,float(e.headers.get('X-RateLimit-Reset',0))-now+1)
+                    except (ValueError,TypeError): pass
+                state.update(error='GitHub rate limit reached' if limited else f'GitHub HTTP {e.code}',retry=now+delay,failures=failures)
+        except (OSError,ValueError) as e:
+            failures=state.get('failures',0)+1
+            state.update(error='Update check unavailable: '+str(e),retry=now+min(3600,60*2**min(failures-1,6)),failures=failures)
+        write_json(path,state); return state

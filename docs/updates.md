@@ -23,3 +23,11 @@ If interrupted during the directory swap, inspect `/opt/.pi-deck-input-recovery`
 ## First live upgrade test (v0.7.5 to v0.7.6)
 
 Keep the installed v0.7.5 runtime until the v0.7.6 GitHub release asset is published. Save pending edits, then use System > Check for updates and confirm the update. Reopen the application and reboot to reload the tray. Verify the new version, controls and settings. Use System > Roll back runtime, reopen and verify v0.7.5, then check for updates again to reinstall v0.7.6. Do not run install.sh before this test. The Git checkout and installed runtime are separate.
+
+## Automatic discovery (v0.8.1)
+
+The System tab offers startup checks (when the tray is enabled), Control Center opening checks and a configurable interval (6/12/24/48 hours or disabled, default 24). The GUI can also check periodically while open. Startup is delayed by 8–25 seconds. Automatic discovery shares a per-user cache in `~/.cache/pi-deck-input/update-cache.json` (or XDG cache directory); preferences use `~/.config/pi-deck-input/updates.json` (or XDG config directory). A file lock prevents simultaneous GUI/tray discovery. Automatic checks reuse results for 30 minutes; manual checks have a 60-second cooldown. A rolling 12-discovery-request per hour local budget preserves headroom on shared public IPs. Actual installation uses a separate privileged release validation request and does not trust cached metadata. No token is required.
+
+Discovery uses ETags and retains cached results if offline; GitHub reset/retry headers and exponential backoff suppress repeated requests after errors. Cached results can be stale. A newer release with no verified runtime asset is presented as a release link, not an installable update. Automatic checks never download the runtime or install it. Discovery does not guarantee the shared IP will never be rate limited. Only the first 30 published releases are queried; the highest valid numeric version is selected.
+
+To test an actual header update button, publish a subsequent compatible release after installing v0.8.1; the current version should not advertise itself.

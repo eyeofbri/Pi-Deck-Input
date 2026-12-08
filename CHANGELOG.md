@@ -1,3 +1,13 @@
+## v0.8.1 — Smart updates and interface refinement
+
+- Added desktop-startup (tray), Control Center opening and configurable periodic release discovery.
+- Shared persistent cache, process lock, ETags, manual cooldown, local request budget and retry/backoff handling.
+- Added a conditional gold update/release button and profile separator in the header.
+- Kept four live tuning controls on single rows with synchronized sliders, numeric entries and explicit minus/plus buttons.
+- Added optional debounced auto-preview (off by default), compact tuning heading and six-row profile mappings.
+- Explicitly enabled native kinetic scrolling and added pointer-drag fallback on non-control content; preserved 16px scrollbars. Physical touch verification pending.
+- 75 automated tests; no new dependencies or changes to runtime schema.
+
 ## v0.8.0 — Live pointer and scroll tuning
 
 - Preview four numeric tuning settings through the existing restricted local socket.
