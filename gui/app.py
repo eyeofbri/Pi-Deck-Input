@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from core import settings as s
 from core.actions import NAMES
-from core.live import request, request_tune, tuning, TUNING
+from core.live import request, request_tune, tuning, TUNING, calibration_result
 from gui.config_io import (encode, validate, restore_tuning_fields, dirty_fields,
     factory_mapping, COMMON_ACTIONS, PROFILE_COLORS, diagnostic_summary, safe_log_events, issue_url, save_report)
 from gui import profile_badge as badge
@@ -22,7 +22,7 @@ from gi.repository import Gtk, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,8,3)
+VERSION=(0,8,4)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -142,7 +142,7 @@ class Window(Gtk.ApplicationWindow):
         style(self, "pi-deck")
         provider=Gtk.CssProvider(); provider.load_from_data(STYLE)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.values=effective(); self.fields=[]; self.tuning_setters={}; self.restoring_tuning=False; self.prefs=updater.preferences(); self.preview_timer=None; self.checking=False; self.closed=False
+        self.values=effective(); self.calibration_setters={}; self.diagnostics_timer=None; self.diagnostics_busy=False; self.fields=[]; self.tuning_setters={}; self.restoring_tuning=False; self.prefs=updater.preferences(); self.preview_timer=None; self.checking=False; self.closed=False
         outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); outer.set_border_width(12); self.add(outer)
         head=style(Gtk.Box(spacing=12),'deck-header')
         head.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(ICON,40,40,True)),False,False,0)
@@ -244,6 +244,8 @@ class Window(Gtk.ApplicationWindow):
                     n=locale.atof(w.get_text())
                     if not lo<=n<=hi or (isinstance(default,int) and not n.is_integer()): raise ValueError(label+' is outside its valid range')
                     return int(n) if isinstance(default,int) else n
+            if section=='joystick' and key in ('center_x','center_y','invert_x','invert_y'):
+                self.calibration_setters[key]=w.set_active if key.startswith('invert') else w.set_value
             if device is not None:
                 w.set_size_request(220,-1)
                 entry=w
@@ -278,6 +280,7 @@ class Window(Gtk.ApplicationWindow):
         auto=Gtk.CheckButton(label='Auto-preview'); auto.set_active(self.prefs['auto_preview']); auto.set_tooltip_text('Preview changes automatically without saving. Apply settings to keep them.'); auto.connect('toggled',self.toggle_preview); tuning_buttons.pack_start(auto,False,False,0)
         p.pack_start(tuning_buttons,False,False,0)
         heading(p,'Joystick')
+        calibrate=Gtk.Button(label='Calibrate joystick…'); calibrate.connect('clicked',self.calibrate); p.pack_start(calibrate,False,False,0)
         for key,label in [('max_speed','Pointer speed'),('dead_zone','Dead zone'),('response_curve','Acceleration curve'),('center_x','Center X'),('center_y','Center Y'),('invert_x','Invert X'),('invert_y','Invert Y'),('enabled','Enable joystick')]: field(p,'joystick',key,label)
         heading(p,'Scroll wheel')
         for key,label in [('sensitivity','Scroll sensitivity'),('invert','Invert scroll'),('enabled','Enable scroll')]: field(p,'scroll',key,label)
@@ -303,6 +306,21 @@ class Window(Gtk.ApplicationWindow):
             item=Gtk.Box(spacing=4); item.pack_start(Gtk.Image.new_from_pixbuf(profile_swatch(name)),False,False,0); item.pack_start(Gtk.Label(label=badge.label(name)),False,False,0); keyrow.pack_start(item,False,False,0)
         p.pack_start(keyrow,False,False,0)
         heading(p,'Profile Selection'); field(p,'profiles','active','Startup profile',s.PROFILE_NAMES); field(p,'profiles','switch_button','Physical switch button',('none',*NAMES)); field(p,'profiles','chord','Three-button profile chord',('none','joystick_l','joystick_r','scroll_l','scroll_r')); field(p,'profiles','chord_window_ms','Chord timing window (ms)'); field(p,'profiles','rgb_enabled','RGB indicator')
+        p=page('Diagnostics'); self.diagnostics_page=book.get_n_pages()-1
+        heading(p,'Hardware connectivity')
+        self.diag_devices=Gtk.Label(xalign=0); self.diag_devices.set_line_wrap(True); p.pack_start(self.diag_devices,False,False,0)
+        heading(p,'Physical input monitor')
+        hint=Gtk.Label(label='Inputs remain active in this monitor. Use safe test actions.',xalign=0); hint.set_line_wrap(True); p.pack_start(hint,False,False,0)
+        grid=Gtk.Grid(column_spacing=8,row_spacing=6); self.diag_buttons=[]
+        for i,name in enumerate(('Joystick','Scroll','Dual L Red','Dual L Blue','Dual R Red','Dual R Blue')):
+            w=Gtk.Label(xalign=0); w.set_text(name+': —'); w.set_hexpand(True); grid.attach(w,i%3,i//3,1,1); self.diag_buttons.append((name,w))
+        p.pack_start(grid,False,False,0)
+        heading(p,'Joystick & scroll activity')
+        self.diag_motion=Gtk.Label(xalign=0); self.diag_motion.set_line_wrap(True); p.pack_start(self.diag_motion,False,False,0)
+        b=Gtk.Button(label='Calibrate joystick…'); b.connect('clicked',self.calibrate); p.pack_start(b,False,False,0)
+        heading(p,'Driver status')
+        self.diag_status=Gtk.Label(xalign=0); self.diag_status.set_line_wrap(True); p.pack_start(self.diag_status,False,False,0)
+        book.connect('switch-page',self.diagnostics_switch)
         p=page('System'); heading(p,'Hardware & Diagnostics'); field(p,'general','debug','Debug logging'); field(p,'pbhub','dual_l_enabled','Enable Dual L'); field(p,'pbhub','dual_r_enabled','Enable Dual R'); field(p,'pbhub','enabled','Enable PbHub')
         heading(p,'Desktop Integration')
         row=Gtk.Box(); row.pack_start(Gtk.Label(label='Show system tray icon',xalign=0),True,True,0); tray=Gtk.Switch(); tray.set_active(tray_enabled()); tray.connect('notify::active',lambda w,_:set_tray(w.get_active())); row.pack_end(tray,False,False,0); p.pack_start(row,False,False,0)
@@ -322,6 +340,7 @@ class Window(Gtk.ApplicationWindow):
         for label,action in [('Start service','start'),('Stop service','stop'),('Restart service','restart')]:
             b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.service(a)); flow.add(b)
         heading(p,'Automatic updates')
+        hint=style(Gtk.Label(label='Update preferences save automatically; Apply settings is for driver configuration.',xalign=0),'deck-muted'); hint.set_line_wrap(True); p.pack_start(hint,False,False,0)
         for key,label in [('startup','Check at desktop startup (tray)'),('open','Check when opening Control Center')]:
             w=Gtk.CheckButton(label=label); w.set_active(self.prefs[key]); w.connect('toggled',lambda widget,k=key:self.set_pref(k,widget.get_active())); p.pack_start(w,False,False,0)
         row=Gtk.Box(spacing=8); row.pack_start(Gtk.Label(label='Periodic checks',xalign=0),True,True,0)
@@ -352,6 +371,130 @@ class Window(Gtk.ApplicationWindow):
         b=style(Gtk.Button(label='Apply settings'),'deck-primary'); b.connect('clicked',self.apply); footer.pack_end(b,False,False,0); self.apply_button=b; self.refresh_dirty()
         outer.pack_end(footer,False,False,0)
         self.refresh(); self.show_all(); self.timer=GLib.timeout_add_seconds(2,self.refresh_profile); self.connect("destroy",self.cleanup); self.refresh_profile(); self.refresh_update(); self.update_timer=GLib.timeout_add_seconds(60,self.periodic_update); self.open_check()
+    def diagnostics_switch(self,book,page,index):
+        if self.diagnostics_timer:
+            GLib.source_remove(self.diagnostics_timer); self.diagnostics_timer=None
+        self.diagnostics_visible=index==self.diagnostics_page
+        if self.diagnostics_visible:
+            self.diagnostics_tick(); self.diagnostics_timer=GLib.timeout_add(100,self.diagnostics_tick)
+
+    def diagnostics_tick(self):
+        if self.closed or not getattr(self,'diagnostics_visible',False): return False
+        if self.diagnostics_busy or getattr(self,'calibrating_gui',False): return True
+        self.diagnostics_busy=True
+        def work():
+            try: data=request('diagnostics')
+            except (OSError,ValueError): data={}
+            GLib.idle_add(self.diagnostics_render,data)
+        threading.Thread(target=work,daemon=True).start()
+        return True
+
+    def diagnostics_render(self,data):
+        self.diagnostics_busy=False
+        if self.closed or not getattr(self,'diagnostics_visible',False): return False
+        snap=data.get('diagnostics',{})
+        devices=snap.get('devices',{})
+        self.diag_devices.set_text('\n'.join(f"{name}: {d['state'].title()}  |  I2C 0x{d['address']:02x}  |  Failed polls: {d['errors']}" for name,d in devices.items()) or 'Driver unavailable')
+        for (name,w),state in zip(self.diag_buttons,snap.get('buttons',[None]*6)):
+            w.set_markup(GLib.markup_escape_text(name)+': '+('<span foreground="#75dfa0"><b>Pressed</b></span>' if state is True else 'Released' if state is False else 'Unavailable'))
+        xy=snap.get('xy'); scroll=snap.get('scroll_activity')
+        self.diag_motion.set_text(('Raw X / Y: '+str(xy[0])+' / '+str(xy[1]) if xy else 'Joystick readings unavailable')+ ('\nScroll raw total: '+str(snap['scroll_total'])+'  |  Absolute activity: '+str(scroll) if devices.get('Scroll',{}).get('state')=='connected' else '\nScroll readings unavailable'))
+        self.diag_status.set_text(f"Live control: Responding  |  Configured polling: {snap['poll_rate']} Hz\nActive profile: {data.get('active','—')}" if snap else 'Live control unavailable')
+        return False
+
+    def calibrate(self,_):
+        # Lease expires in the driver if this process disappears. No config writes.
+        self.cancel_preview()
+        try:
+            reply=request('calibrate:start')
+            if reply.get('error'): raise ValueError(reply['error'])
+            token=reply['lease']; snap=reply['diagnostics']
+        except (OSError,ValueError,KeyError) as exc:
+            dialog(self,'Calibration unavailable: '+str(exc),True); return
+        self.calibrating_gui=True
+        d=Gtk.Dialog(title='Joystick calibration',transient_for=self,modal=True)
+        d.set_default_size(620,390); style(d,'pi-deck')
+        d.add_button('Cancel',Gtk.ResponseType.CANCEL); d.add_button('Use calibration',Gtk.ResponseType.OK); d.set_response_sensitive(Gtk.ResponseType.OK,False)
+        content=d.get_content_area(); content.set_spacing(8); content.set_border_width(12)
+        hint=Gtk.Label(label='Use touch or another mouse. Release the joystick, capture its resting center, then test directions. Joystick movement is paused; button actions remain active.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
+        row=Gtk.Box(spacing=12); content.pack_start(row,True,True,0)
+        plot=Gtk.Image(); plot.set_size_request(235,235); row.pack_start(plot,True,True,0)
+        panel=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); row.pack_start(panel,True,True,0)
+        raw=Gtk.Label(xalign=0); panel.pack_start(raw,False,False,0)
+        result=Gtk.Label(xalign=0); result.set_line_wrap(True); panel.pack_start(result,False,False,0)
+        invert_x=Gtk.CheckButton(label='Invert X'); invert_y=Gtk.CheckButton(label='Invert Y')
+        invert_x.set_active(snap['invert'][0]); invert_y.set_active(snap['invert'][1]); panel.pack_start(invert_x,False,False,0); panel.pack_start(invert_y,False,False,0)
+        capture=Gtk.Button(label='Capture resting center (2 seconds)'); panel.pack_start(capture,False,False,0)
+        info=Gtk.Label(label='Move joystick: right should read Right; up should read Up.',xalign=0); info.set_line_wrap(True); panel.pack_start(info,False,False,0)
+        state={'snap':snap,'samples':None,'last':None,'deadline':0,'result':None,'ok':True}
+        def draw():
+            # RGB pixbuf avoids adding a Python Cairo binding dependency.
+            size=235; image=bytearray(bytes((17,23,28))*size*size)
+            def point(x,y,color):
+                if 0<=x<size and 0<=y<size:
+                    i=(y*size+x)*3; image[i:i+3]=bytes(color)
+            def xy(v): return 8+round(v[0]*218/255),8+round((255-v[1])*218/255)
+            def line(x1,y1,x2,y2,color):
+                steps=max(abs(x2-x1),abs(y2-y1),1)
+                for i in range(steps+1): point(round(x1+(x2-x1)*i/steps),round(y1+(y2-y1)*i/steps),color)
+            for i in (8,62,117,171,226):
+                line(i,8,i,226,(45,57,65)); line(8,i,226,i,(45,57,65))
+            center,dead=state['result'] or (state['snap']['center'],state['snap']['dead_zone']); cx,cy=xy(center); dz=round(dead*218/255)
+            for x1,y1,x2,y2 in ((cx-dz,cy-dz,cx+dz,cy-dz),(cx+dz,cy-dz,cx+dz,cy+dz),(cx+dz,cy+dz,cx-dz,cy+dz),(cx-dz,cy+dz,cx-dz,cy-dz),(cx-6,cy,cx+6,cy),(cx,cy-6,cx,cy+6)):
+                line(x1,y1,x2,y2,(85,228,223))
+            if state['snap'].get('xy'):
+                x,y=xy(state['snap']['xy'])
+                for dy in range(-5,6):
+                    for dx in range(-5,6):
+                        if dx*dx+dy*dy<=25: point(x+dx,y+dy,(234,195,77))
+            pix=GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(image)),GdkPixbuf.Colorspace.RGB,False,8,size,size,size*3)
+            plot.set_from_pixbuf(pix)
+        draw()
+        def begin(_):
+            state.update(samples=[],last=None,deadline=time.monotonic()+2,result=None)
+            capture.set_sensitive(False); d.set_response_sensitive(Gtk.ResponseType.OK,False); result.set_text('Keep joystick released…')
+        capture.connect('clicked',begin)
+        def tick():
+            try:
+                r=request('calibrate:renew:'+token)
+                if r.get('error'): raise ValueError(r['error'])
+                current=r['diagnostics']; pos=current.get('xy')
+                if not pos: raise ValueError('Joystick disconnected')
+                state['snap']=current; raw.set_text(f'Raw X: {pos[0]}   Y: {pos[1]}')
+                center,dead=state['result'] or (current['center'],current['dead_zone'])
+                dx=(pos[0]-center[0])*(-1 if invert_x.get_active() else 1); dy=(pos[1]-center[1])*(-1 if invert_y.get_active() else 1)
+                direction=' / '.join(v for v in ('Right' if dx>dead else 'Left' if dx<-dead else '', 'Down' if dy>dead else 'Up' if dy<-dead else '') if v) or 'Inside dead zone'
+                info.set_text('Direction: '+direction); draw()
+                if state['samples'] is not None:
+                    if current['sequence']!=state['last']:
+                        state['samples'].append(pos); state['last']=current['sequence']
+                    if time.monotonic()>=state['deadline']:
+                        try:
+                            state['result']=calibration_result(state['samples'],current['range']); c,z=state['result']
+                            result.set_text(f'Measured center: {c[0]}, {c[1]}\nRecommended dead zone: {z}'); d.set_response_sensitive(Gtk.ResponseType.OK,True)
+                        except ValueError as exc: result.set_text(str(exc))
+                        state['samples']=None; capture.set_sensitive(True)
+                return True
+            except (OSError,ValueError,KeyError) as exc:
+                state['ok']=False; state['timer']=None; result.set_text('Calibration stopped: '+str(exc)); capture.set_sensitive(False); d.set_response_sensitive(Gtk.ResponseType.OK,False); return False
+        state['timer']=GLib.timeout_add(100,tick)
+        d.show_all()
+        try:
+            response=d.run()
+            if response==Gtk.ResponseType.OK and state['ok'] and state['result']:
+                c,z=state['result']; self.restoring_tuning=True
+                try:
+                    for key,v in zip(('center_x','center_y','invert_x','invert_y'),(*c,invert_x.get_active(),invert_y.get_active())): self.calibration_setters[key](v)
+                    self.tuning_setters['dead_zone'](z)
+                finally: self.restoring_tuning=False
+                self.refresh_dirty(); self.notice.set_text('Calibration staged. Apply settings to save.')
+        finally:
+            if state['timer']: GLib.source_remove(state['timer'])
+            try: request('calibrate:end:'+token)
+            except (OSError,ValueError): pass
+            self.calibrating_gui=False
+            d.destroy()
+
     def report_issues(self,_):
         import platform
         def bounded_command(args):
@@ -361,7 +504,7 @@ class Window(Gtk.ApplicationWindow):
             except (OSError,subprocess.TimeoutExpired): return ''
         try: values=effective()
         except (OSError,ValueError): values={}
-        try: live=request('status')
+        try: live=request('diagnostics')
         except (OSError,ValueError): live={}
         status=bounded_command(['/usr/bin/systemctl','show','-p','ActiveState','--value','pi-deck-input']).strip()
         try:
@@ -386,7 +529,7 @@ class Window(Gtk.ApplicationWindow):
         content=d.get_content_area(); content.set_spacing(8); content.set_border_width(12)
         hint=Gtk.Label(label='Review the report before sharing. GitHub issues are public. Nothing is submitted automatically.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
         checks=[]
-        for label,enabled in (('System and application information',True),('Driver and configured hardware',True),('Saved input configuration (optional)',False),('Recent connection events (optional; filtered)',False)):
+        for label,enabled in (('System and application information',True),('Driver and hardware status',True),('Saved input configuration (optional)',False),('Recent connection events (optional; filtered)',False)):
             w=Gtk.CheckButton(label=label); w.set_active(enabled); checks.append(w); content.pack_start(w,False,False,0)
         preview=Gtk.TextView(); preview.set_editable(False); preview.set_cursor_visible(False); preview.set_monospace(True); preview.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         sc=Gtk.ScrolledWindow(); sc.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC); sc.set_min_content_height(110); sc.add(preview); content.pack_start(sc,True,True,0)
@@ -489,7 +632,7 @@ class Window(Gtk.ApplicationWindow):
         finally: self.refresh_dirty()
     def cleanup(self,*_):
         self.closed=True
-        for source in (self.timer,self.update_timer,self.preview_timer):
+        for source in (self.timer,self.update_timer,self.preview_timer,self.diagnostics_timer):
             if source: GLib.source_remove(source)
     def set_pref(self,key,value):
         try:

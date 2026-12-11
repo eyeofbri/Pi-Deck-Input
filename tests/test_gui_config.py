@@ -125,3 +125,11 @@ class PolishTests(unittest.TestCase):
         import stat
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'report.txt'; p.write_text('old'); p.chmod(0o644); save_report(p,'new'); self.assertEqual(p.read_text(),'new'); self.assertEqual(stat.S_IMODE(p.stat().st_mode),0o600)
+
+class LiveReportTests(unittest.TestCase):
+    def test_live_summary_allowlist(self):
+        from gui.config_io import diagnostic_summary,issue_url
+        live={'active':'desktop','diagnostics':{'devices':{'Joystick':{'state':'connected','errors':2,'secret':'private'}},'xy':[118,128],'center':[118,128],'dead_zone':12,'buttons':[True,False,None,False,False,False],'scroll_activity':5,'secret':'private'}}
+        report=diagnostic_summary('v0.8.4',s.DEFAULTS,'active',live,{})
+        self.assertIn('Joystick: connected (2 failed polls)',report); self.assertIn('Raw joystick: 118/128',report); self.assertIn('Calibration: 118/128',report); self.assertNotIn('private',report)
+        self.assertIn('body=',issue_url(report)); self.assertNotIn('Raw joystick',diagnostic_summary('v0.8.4',s.DEFAULTS,'active',live,{},False,False))

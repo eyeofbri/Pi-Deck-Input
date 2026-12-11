@@ -2,6 +2,8 @@
 import os
 import socket
 import json
+import time
+import secrets
 from pathlib import Path
 from core import settings as s
 from core.actions import NAMES, parse
@@ -63,6 +65,52 @@ def request_mappings(values, path=PATH):
         raise ValueError(result.get('error') or 'Driver did not acknowledge mappings')
     return result
 
+class CalibrationLease:
+    """Short driver-owned lease: no persistent suppression on GUI failure."""
+    def __init__(self):
+        self.token = None
+        self.until = 0
+
+    def cancel(self):
+        self.token = None
+        self.until = 0
+
+    def active(self, now):
+        if now >= self.until: self.cancel()
+        return self.token is not None
+
+    def start(self, now):
+        if self.active(now): raise ValueError('Calibration already active')
+        self.token = secrets.token_hex(16)
+        self.until = now + 2
+        return self.token
+
+    def renew(self, token, now):
+        if not self.active(now) or token != self.token:
+            raise ValueError('Calibration session expired')
+        self.until = now + 2
+
+    def end(self, token):
+        if token == self.token: self.cancel()
+
+
+def calibration_result(samples, limits):
+    """Estimate rest center from distinct observations; reject unstable samples.
+
+    Pointer dead zone is per axis, not radial. Add three raw units of margin.
+    """
+    if len(samples) < 15 or any(len(xy)!=2 or any(type(v) is not int or not 0<=v<=255 for v in xy) for xy in samples):
+        raise ValueError('Not enough valid joystick samples')
+    axes = list(zip(*samples))
+    if any(max(axis)-min(axis)>8 for axis in axes):
+        raise ValueError('Joystick moved during capture; release it and try again')
+    center = [round(sum(axis)/len(axis)) for axis in axes]
+    dead = max(4, max(abs(v-c) for axis,c in zip(axes,center) for v in axis)+3)
+    if any(not 1<=c<=254 or min(c-limits[0],limits[1]-c)<=dead or min(c-limits[0],limits[1]-c)<(limits[1]-limits[0])*.20 for c in center):
+        raise ValueError('Rest position is too close to an axis limit')
+    return center, dead
+
+
 class Live:
     def __init__(self, path=PATH):
         self.path = path
@@ -74,7 +122,8 @@ class Live:
         except BaseException:
             self.sock.close()
             raise
-    def poll(self, profiles, on_tune=None):
+    def poll(self, profiles, on_tune=None, controller=None, now=None):
+        now = time.monotonic() if now is None else now
         for _ in range(8):
             try: data, sender = self.sock.recvfrom(MAX_MESSAGE+1)
             except BlockingIOError: break
@@ -82,6 +131,7 @@ class Live:
             error = None
             if len(data) > MAX_MESSAGE: continue
             queued = False
+            extra = {}
             if command.startswith('tune:'):
                 try:
                     tune(json.loads(command[5:]))
@@ -94,9 +144,24 @@ class Live:
                 except (ValueError, TypeError) as exc: error = str(exc)
             elif command == 'next': profiles.request_next()
             elif command.startswith('select:') and command[7:] in ('desktop','creative','media','custom'): profiles.pending = command[7:]
+            elif command == 'diagnostics' or command.startswith('calibrate:'):
+                try:
+                    if controller is None: raise ValueError('Diagnostics unavailable')
+                    if command == 'calibrate:start':
+                        if not s.JOY_ENABLED or not controller.online['Joystick']:
+                            raise ValueError('Joystick unavailable')
+                        extra['lease'] = controller.calibration.start(now)
+                        controller.pointer.reset()
+                    elif command.startswith('calibrate:renew:'):
+                        controller.calibration.renew(command.split(':',2)[2],now)
+                    elif command.startswith('calibrate:end:'):
+                        controller.calibration.end(command.split(':',2)[2])
+                    elif command != 'diagnostics': raise ValueError('Unknown calibration command')
+                    extra['diagnostics'] = controller.diagnostics(now)
+                except ValueError as exc: error = str(exc)
             elif command != 'status': continue
             if sender:
-                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending,'tuning':tuning(),'error':error,'mapping_queued':queued,'mapping_pending':getattr(profiles,'pending_mapping',None) is not None}).encode(), sender)
+                try: self.sock.sendto(json.dumps({'active':profiles.active,'pending':profiles.pending,'tuning':tuning(),'error':error,'mapping_queued':queued,'mapping_pending':getattr(profiles,'pending_mapping',None) is not None, **extra}).encode(), sender)
                 except OSError: pass
     def close(self):
         self.sock.close()
@@ -108,4 +173,4 @@ def request(command, path=PATH):
         sock.settimeout(.5)
         sock.connect(path)
         sock.send(command.encode('ascii'))
-        return json.loads(sock.recv(512))
+        return json.loads(sock.recv(8192))

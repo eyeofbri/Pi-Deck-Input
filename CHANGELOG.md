@@ -1,3 +1,13 @@
+## v0.8.4 — Calibration & hardware diagnostics
+
+- Add Diagnostics tab with driver-owned device connectivity, physical input snapshots, raw joystick readings, scroll activity and failed-poll counters.
+- Add joystick calibration wizard with two-second resting-center measurement, per-axis dead-zone recommendation and direction testing.
+- Pause joystick motion only during a renewable two-second calibration lease; recover on cancel, disconnect or GUI failure.
+- Stage calibration results for Apply settings; retain restart behavior for center and inversion changes.
+- Expand issue reports with allowlisted live hardware details; no additional I2C probing or telemetry.
+- Clarify that automatic update preferences save immediately.
+- Preserve schema-1 runtime compatibility; 104 automated tests passed locally.
+
 ## v0.8.3 — Control Center polish and issue reporting
 
 - Add common action menus and per-profile factory mapping resets.

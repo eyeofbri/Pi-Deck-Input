@@ -274,3 +274,38 @@ class LiveMappingTests(unittest.TestCase):
         f.bus.pressed.clear(); f.tick()
         f.bus.pressed.add((0x61,0x45)); f.tick()
         self.assertEqual(f.mouse.events[-1],(tc.e.EV_KEY,tc.e.BTN_MIDDLE,1))
+
+class CalibrationTests(unittest.TestCase):
+    def test_lease_expiry_and_token_ownership(self):
+        from core.live import CalibrationLease
+        lease=CalibrationLease(); token=lease.start(1)
+        with self.assertRaises(ValueError): lease.start(1.1)
+        with self.assertRaises(ValueError): lease.renew('wrong',1.1)
+        lease.end('wrong'); self.assertTrue(lease.active(1.2))
+        lease.renew(token,2); self.assertTrue(lease.active(3.9)); self.assertFalse(lease.active(4))
+        with self.assertRaises(ValueError): lease.renew(token,4.1)
+        token=lease.start(5); lease.end(token); self.assertFalse(lease.active(5))
+
+    def test_stable_calibration(self):
+        from core.live import calibration_result
+        self.assertEqual(calibration_result([[118,128],[119,127]]*10,[0,254]),([118,128],4))
+
+    def test_unstable_or_edge_calibration(self):
+        from core.live import calibration_result
+        for samples in ([[118,128]], [[118,128],[140,128]]*10, [[1,128]]*20, [[False,128]]*20):
+            with self.subTest(samples=samples), self.assertRaises(ValueError): calibration_result(samples,[0,254])
+
+    def test_diagnostics_socket_and_calibration(self):
+        f=tc.ControllerTests(); f.setUp(); self.addCleanup(f.doCleanups); f.tick()
+        with tempfile.TemporaryDirectory() as d:
+            live=Live(str(Path(d)/'sock'))
+            try:
+                def command(c):
+                    out=[]; t=threading.Thread(target=lambda:out.append(request(c,live.path))); t.start()
+                    while t.is_alive(): live.poll(f.c.profiles,controller=f.c,now=f.now); t.join(.001)
+                    return out[0]
+                r=command('diagnostics'); self.assertEqual(r['diagnostics']['xy'],[118,128]); self.assertFalse(r['diagnostics']['calibrating'])
+                r=command('calibrate:start'); token=r['lease']; self.assertTrue(r['diagnostics']['calibrating'])
+                self.assertTrue(command('calibrate:renew:wrong')['error']); self.assertFalse(command('calibrate:renew:'+token)['error'])
+                self.assertFalse(command('calibrate:end:'+token)['diagnostics']['calibrating'])
+            finally: live.close()

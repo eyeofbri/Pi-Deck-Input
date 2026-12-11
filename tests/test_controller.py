@@ -94,3 +94,31 @@ class ControllerTests(unittest.TestCase):
         self.c.output.close()
         self.assertEqual(self.mouse.events[-1], (e.EV_KEY,e.BTN_MIDDLE,0))
         self.assertEqual(self.keyboard.events, [])
+
+    def test_diagnostics_snapshot_and_disconnect(self):
+        self.tick()
+        d=self.c.diagnostics(self.now)
+        self.assertEqual(d['xy'],[118,128]); self.assertEqual(d['devices']['Joystick']['state'],'connected')
+        self.bus.pressed.add((0x61,0x45)); self.bus.delta=4; self.tick()
+        d=self.c.diagnostics(self.now)
+        self.assertTrue(d['buttons'][2]); self.assertEqual(d['scroll_total'],4); self.assertEqual(d['scroll_activity'],4)
+        self.bus.delta=-4; self.tick(); self.assertEqual(self.c.diagnostics(self.now)['scroll_activity'],8)
+        self.bus.offline.add(0x63); self.tick(); d=self.c.diagnostics(self.now)
+        self.assertIsNone(d['xy']); self.assertIsNone(d['buttons'][0]); self.assertEqual(d['devices']['Joystick']['errors'],5)
+        self.bus.offline.clear(); self.tick(); self.assertEqual(self.c.diagnostics(self.now)['devices']['Joystick']['state'],'connected')
+
+    def test_diagnostics_disabled_modules(self):
+        from core import settings as s
+        with patch.object(s,'JOY_ENABLED',False),patch.object(s,'DUAL_R_ENABLED',False):
+            self.tick(); d=self.c.diagnostics(self.now)
+            self.assertEqual(d['devices']['Joystick']['state'],'disabled'); self.assertIsNone(d['buttons'][0]); self.assertEqual(d['buttons'][4:],[None,None])
+
+    def test_calibration_suppression_and_expiry(self):
+        with patch.object(self.module.joystick2,'read',return_value=(254,128,False)):
+            self.tick(); self.mouse.events.clear()
+            self.c.calibration.start(self.now); self.tick(); self.assertEqual(self.mouse.events,[])
+            self.now+=3; self.tick(); self.assertTrue(self.mouse.events)
+
+    def test_calibration_disconnect_cancels(self):
+        self.tick(); self.c.calibration.start(self.now); self.bus.offline.add(0x63); self.tick()
+        self.assertFalse(self.c.calibration.active(self.now))

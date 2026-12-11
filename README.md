@@ -4,9 +4,12 @@ Turn M5Stack buttons, a joystick and a scroll wheel into a mouse and keyboard fo
 
 Pi-Deck-Input is a small Python program for DIY cyberdecks and portable Linux computers. It lets you navigate the desktop, browse websites, click, drag and switch between applications using compact physical controls instead of a conventional mouse.
 
-**Project status:** Development pre-release v0.8.3. v0.8.1 automatic update discovery and header installation have been validated. v0.8.3 adds mapping presets, individual default resets, visual refinements and privacy-conscious issue reporting.
+**Project status:** Development pre-release v0.8.4. v0.8.3 passed 95 automated and 72 acceptance tests. v0.8.4 introduces joystick calibration and live hardware diagnostics.
 
 ## What can it do?
+
+- Measure joystick resting center and a suggested dead zone, test axis direction and stage calibration settings.
+- View live hardware connectivity, raw inputs, scroll activity and failed poll counters in Diagnostics.
 
 - Choose common button actions or restore individual factory defaults, then apply changes.
 - Generate a reviewable diagnostic report from System or About, copy or save it, and open a GitHub issue.

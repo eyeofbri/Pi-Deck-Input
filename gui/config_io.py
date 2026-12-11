@@ -77,7 +77,24 @@ def diagnostic_summary(version, values, status, live, system, include_system=Tru
         for label, prefix in (('Joystick','JOY'),('Scroll','SCROLL'),('PbHub','HUB')):
             enabled=values.get(prefix+'_ENABLED'); address=values.get(prefix+'_ADDRESS')
             lines.append(f'- {label}: '+('Enabled' if enabled is True else 'Disabled' if enabled is False else 'Unavailable')+(f' (configured address 0x{address:02x})' if type(address) is int and 8<=address<=119 else ''))
-        lines.append('- Physical detection: not checked (no independent I2C probing).')
+        snap=live.get('diagnostics',{}) if isinstance(live,dict) else {}
+        devices=snap.get('devices',{})
+        if devices:
+            parts=[]
+            for name in ('Joystick','Scroll','PbHub'):
+                device=devices.get(name,{})
+                state=device.get('state'); errors=device.get('errors')
+                if state in ('connected','unavailable','disabled') and type(errors) is int and errors>=0:
+                    parts.append(f'{name}: {state} ({errors} failed polls)')
+            if parts: lines.append('- Live: '+ '; '.join(parts))
+            raw=snap.get('xy'); center=snap.get('center'); dead=snap.get('dead_zone')
+            if isinstance(raw,list) and len(raw)==2 and all(type(v) is int and 0<=v<=255 for v in raw): lines.append(f'- Raw joystick: {raw[0]}/{raw[1]}')
+            if isinstance(center,list) and len(center)==2 and all(type(v) is int and 0<=v<=255 for v in center) and type(dead) is int and 0<=dead<=100: lines.append(f'- Calibration: {center[0]}/{center[1]}, dead zone {dead}')
+            activity=snap.get('scroll_activity')
+            if type(activity) is int and activity>=0: lines.append(f'- Scroll activity: {activity}')
+            buttons=snap.get('buttons')
+            if isinstance(buttons,list) and len(buttons)==6 and all(v is None or type(v) is bool for v in buttons): lines.append('- Buttons (J,S,LR,LB,RR,RB): '+''.join('?' if v is None else '1' if v else '0' for v in buttons))
+        else: lines.append('- Physical detection: not checked (no independent I2C probing).')
     return '\n'.join(lines)
 
 
@@ -93,7 +110,11 @@ def issue_url(summary):
     body='## Describe the issue\n\n## Steps to reproduce\n1. \n2. \n\n## Expected behavior\n\n'+summary
     base='https://github.com/eyeofbri/Pi-Deck-Input/issues/new'
     url=base+'?'+urlencode({'template':'bug_report.md','body':body})
-    return url if len(url)<=1800 else base
+    if len(url)<=1800: return url
+    # Keep the environment and reproduction template even when live detail is long.
+    if '\n' in summary:
+        return issue_url(summary.rsplit('\n',1)[0])
+    return base
 
 
 def save_report(path, text):
