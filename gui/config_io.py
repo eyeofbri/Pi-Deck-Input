@@ -127,3 +127,68 @@ def save_report(path, text):
         except BaseException: os.unlink(name); raise
     try: os.replace(name,path)
     finally: Path(name).unlink(missing_ok=True)
+
+# Portable backups contain only the validated driver schema (not desktop prefs).
+MAX_CONFIG_BYTES = 65536
+RESET_GROUPS = {
+    'Pointer & scroll tuning': (('joystick', ('max_speed','dead_zone','response_curve','center_x','center_y','invert_x','invert_y','min_value','max_value')), ('scroll', ('sensitivity','invert'))),
+    'Button mappings (all profiles)': tuple((section, tuple(s.SCHEMA[section])) for section in ('mapping','profile_creative','profile_media','profile_custom')),
+    'Profile selection & switching': (('profiles', tuple(s.SCHEMA['profiles'])),),
+    'Hardware & driver settings': (('general', tuple(s.SCHEMA['general'])), ('joystick', ('enabled','address')), ('scroll', ('enabled','address')), ('pbhub', tuple(s.SCHEMA['pbhub'])), ('buttons', tuple(s.SCHEMA['buttons']))),
+}
+
+
+def portable_config(values):
+    return {section: {key: values[spec[0]] for key,spec in entries.items()}
+            for section,entries in s.SCHEMA.items()}
+
+
+def factory_values(root):
+    # Do not follow the installed config.local.toml symlink into personal settings.
+    with tempfile.TemporaryDirectory() as tmp:
+        p=Path(tmp)
+        (p/'config.toml').write_bytes((Path(root)/'config.toml').read_bytes())
+        return s.load(p)
+
+
+def import_config(path, root):
+    # Bounded read; accept ordinary TOML overrides as well as complete exports.
+    with Path(path).open('rb') as f:
+        raw=f.read(MAX_CONFIG_BYTES+1)
+    if len(raw)>MAX_CONFIG_BYTES: raise ValueError('Configuration exceeds 64 KiB')
+    text=raw.decode('utf-8')
+    import tomllib
+    if not tomllib.loads(text): raise ValueError('Configuration is empty; use Factory reset instead')
+    return validate(text,root)
+
+
+def reset_values(current, root, groups):
+    defaults=factory_values(root)
+    result=current.copy()
+    for group in groups:
+        for section,keys in RESET_GROUPS[group]:
+            for key in keys:
+                runtime=s.SCHEMA[section][key][0]; result[runtime]=defaults[runtime]
+    return validate(encode(portable_config(result)),root)
+
+
+def config_diff(old, new):
+    return '\n'.join(f'{section}.{key}: {old[spec[0]]!s} → {new[spec[0]]!s}'
+                     for section,entries in s.SCHEMA.items() for key,spec in entries.items()
+                     if old[spec[0]] != new[spec[0]])
+
+
+def backup_config(values, directory):
+    import datetime, uuid
+    directory=Path(directory); directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+    path=directory/('pi-deck-input-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:12]+'.toml')
+    save_report(path,encode(portable_config(values)))
+    return path
+
+
+def calibration_projection(value, center, bounds, inverted=False):
+    """Signed effective displacement, scaled separately on each raw axis side."""
+    delta=value-center
+    span=bounds[1]-center if delta>=0 else center-bounds[0]
+    position=max(-1.,min(1.,delta/max(1,span)))
+    return -position if inverted else position

@@ -133,3 +133,61 @@ class LiveReportTests(unittest.TestCase):
         report=diagnostic_summary('v0.8.4',s.DEFAULTS,'active',live,{})
         self.assertIn('Joystick: connected (2 failed polls)',report); self.assertIn('Raw joystick: 118/128',report); self.assertIn('Calibration: 118/128',report); self.assertNotIn('private',report)
         self.assertIn('body=',issue_url(report)); self.assertNotIn('Raw joystick',diagnostic_summary('v0.8.4',s.DEFAULTS,'active',live,{},False,False))
+
+class PortabilityTests(unittest.TestCase):
+    def setUp(self):
+        from gui import config_io
+        self.io=config_io
+        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.root.joinpath('config.toml').write_bytes((Path(__file__).resolve().parents[1]/'config.toml').read_bytes())
+        self.root.joinpath('config.local.toml').write_text('[joystick]\nmax_speed=700\n[profiles]\nactive="creative"\nrgb_enabled=true\n')
+        self.current=s.load(self.root)
+    def test_complete_export_roundtrip(self):
+        p=self.root/'export.toml'; self.io.save_report(p,encode(self.io.portable_config(self.current)))
+        self.assertEqual(self.io.import_config(p,self.root),self.current)
+        self.assertEqual(p.stat().st_mode & 0o777,0o600)
+    def test_partial_import_uses_factory_not_personal(self):
+        p=self.root/'partial.toml'; p.write_text('[scroll]\nsensitivity=2.0\n')
+        result=self.io.import_config(p,self.root)
+        self.assertEqual(result['MAX_SPEED'],1000); self.assertEqual(result['SCROLL_SENSITIVITY'],2.0)
+    def test_invalid_imports(self):
+        p=self.root/'invalid.toml'
+        for text in ('','[unknown]\na=1','[joystick]\nmax_speed=0','[mapping]\njoystick="bogus"','[pbhub]\ndual_r_channel=0','[joystick]\ncenter_x=1'):
+            p.write_text(text)
+            with self.subTest(text=text),self.assertRaises(ValueError): self.io.import_config(p,self.root)
+    def test_oversize_and_encoding(self):
+        p=self.root/'invalid.toml'
+        for data in (b' '*65537,b'\xff'):
+            p.write_bytes(data)
+            with self.assertRaises(ValueError): self.io.import_config(p,self.root)
+    def test_selective_reset(self):
+        result=self.io.reset_values(self.current,self.root,['Pointer & scroll tuning'])
+        self.assertEqual(result['MAX_SPEED'],1000); self.assertEqual(result['ACTIVE_PROFILE'],'creative'); self.assertTrue(result['PROFILE_RGB'])
+        self.assertEqual(self.current['MAX_SPEED'],700)
+    def test_full_reset_and_group_coverage(self):
+        from collections import Counter
+        keys=Counter((section,key) for group in self.io.RESET_GROUPS.values() for section,names in group for key in names)
+        self.assertEqual(keys,Counter((section,key) for section,entries in s.SCHEMA.items() for key in entries))
+        self.assertEqual(self.io.reset_values(self.current,self.root,self.io.RESET_GROUPS),self.io.factory_values(self.root))
+    def test_reset_cross_validation(self):
+        changed=dict(self.current,HUB_ENABLED=False,DUAL_L_ENABLED=False,PROFILE_CHORD='none')
+        # Reset hardware while retaining a chord is safe only if the chord's devices are enabled.
+        changed.update(PROFILE_CHORD='scroll_l',SCROLL_ENABLED=False)
+        with self.assertRaises(ValueError): self.io.reset_values(changed,self.root,['Pointer & scroll tuning'])
+    def test_backup_unique_private_and_restorable(self):
+        d=self.root/'backups'; a=self.io.backup_config(self.current,d); b=self.io.backup_config(self.current,d)
+        self.assertNotEqual(a,b); self.assertEqual(a.stat().st_mode & 0o777,0o600)
+        self.assertEqual(d.stat().st_mode & 0o777,0o700)
+        self.assertEqual(self.io.import_config(a,self.root),self.current)
+    def test_diff(self):
+        self.assertEqual(self.io.config_diff(self.current,self.current),'')
+        self.assertEqual(self.io.config_diff(self.current,dict(self.current,MAX_SPEED=900)),'joystick.max_speed: 700 → 900')
+    def test_projection_both_axes(self):
+        for center in (118,128):
+            for raw in (0,40,center,200,254):
+                a=self.io.calibration_projection(raw,center,(0,254)); b=self.io.calibration_projection(raw,center,(0,254),True)
+                self.assertEqual(a,-b)
+                self.assertEqual(a>0,raw>center); self.assertEqual(a<0,raw<center)
+            self.assertEqual(self.io.calibration_projection(0,center,(0,254)),-1)
+            self.assertEqual(self.io.calibration_projection(254,center,(0,254)),1)

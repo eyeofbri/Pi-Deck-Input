@@ -1,3 +1,11 @@
+## v0.8.5 — Configuration portability
+
+- Export complete saved driver configuration as TOML; validate imports and show a change review before replacing settings.
+- Create private automatic backups before import, restore and selective or full factory reset.
+- Preserve separate desktop preferences and require explicit confirmation before discarding staged edits.
+- Fix calibration plot to show effective axis direction immediately when inversion changes; retain raw numeric readings.
+- Preserve schema-1 runtime compatibility and existing save/restart path.
+
 ## v0.8.4 — Calibration & hardware diagnostics
 
 - Add Diagnostics tab with driver-owned device connectivity, physical input snapshots, raw joystick readings, scroll activity and failed-poll counters.

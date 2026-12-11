@@ -8,7 +8,8 @@ from core import settings as s
 from core.actions import NAMES
 from core.live import request, request_tune, tuning, TUNING, calibration_result
 from gui.config_io import (encode, validate, restore_tuning_fields, dirty_fields,
-    factory_mapping, COMMON_ACTIONS, PROFILE_COLORS, diagnostic_summary, safe_log_events, issue_url, save_report)
+    factory_mapping, COMMON_ACTIONS, PROFILE_COLORS, diagnostic_summary, safe_log_events, issue_url, save_report, portable_config, import_config, reset_values, RESET_GROUPS,
+    config_diff, backup_config, calibration_projection)
 from gui import profile_badge as badge
 from gui import updater
 import gi
@@ -22,7 +23,7 @@ from gi.repository import Gtk, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,8,4)
+VERSION=(0,8,5)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -348,6 +349,11 @@ class Window(Gtk.ApplicationWindow):
         for h in (0,6,12,24,48): interval.append(str(h),'Disabled' if not h else f'Every {h} hours')
         interval.set_active_id(str(self.prefs['hours'])); interval.connect('changed',lambda w:self.set_pref('hours',int(w.get_active_id()))); row.pack_end(interval,False,False,0); p.pack_start(row,False,False,0)
         self.update_status=Gtk.Label(xalign=0); self.update_status.set_line_wrap(True); p.pack_start(self.update_status,False,False,0)
+        heading(p,'Configuration backups')
+        hint=style(Gtk.Label(label='Export saved driver settings, import a TOML backup, or reset selected settings. Desktop preferences are not included.',xalign=0),'deck-muted'); hint.set_line_wrap(True); p.pack_start(hint,False,False,0)
+        flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); flow.set_column_spacing(8); flow.set_row_spacing(8); p.pack_start(flow,False,False,0)
+        for label,action in [('Export configuration','export'),('Import configuration','import'),('Restore backup','restore'),('Factory reset','reset')]:
+            b=Gtk.Button(label=label); b.connect('clicked',lambda _,a=action:self.configuration_action(a)); flow.add(b)
         heading(p,'Application management'); flow=Gtk.FlowBox(); flow.set_selection_mode(Gtk.SelectionMode.NONE); flow.set_max_children_per_line(2); p.pack_start(flow,False,False,0)
         b=Gtk.Button(label='Check for updates'); b.connect('clicked',self.check); flow.add(b); self.manual_button=b
         b=Gtk.Button(label='Roll back runtime'); b.connect('clicked',self.rollback); flow.add(b)
@@ -416,7 +422,7 @@ class Window(Gtk.ApplicationWindow):
         d.set_default_size(620,390); style(d,'pi-deck')
         d.add_button('Cancel',Gtk.ResponseType.CANCEL); d.add_button('Use calibration',Gtk.ResponseType.OK); d.set_response_sensitive(Gtk.ResponseType.OK,False)
         content=d.get_content_area(); content.set_spacing(8); content.set_border_width(12)
-        hint=Gtk.Label(label='Use touch or another mouse. Release the joystick, capture its resting center, then test directions. Joystick movement is paused; button actions remain active.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
+        hint=Gtk.Label(label='Gold dot shows effective direction; numbers remain raw. Use touch or another mouse. Release the joystick, capture its resting center, then test directions. Joystick movement is paused; button actions remain active.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
         row=Gtk.Box(spacing=12); content.pack_start(row,True,True,0)
         plot=Gtk.Image(); plot.set_size_request(235,235); row.pack_start(plot,True,True,0)
         panel=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); row.pack_start(panel,True,True,0)
@@ -427,28 +433,36 @@ class Window(Gtk.ApplicationWindow):
         capture=Gtk.Button(label='Capture resting center (2 seconds)'); panel.pack_start(capture,False,False,0)
         info=Gtk.Label(label='Move joystick: right should read Right; up should read Up.',xalign=0); info.set_line_wrap(True); panel.pack_start(info,False,False,0)
         state={'snap':snap,'samples':None,'last':None,'deadline':0,'result':None,'ok':True}
-        def draw():
+        def draw(*_):
             # RGB pixbuf avoids adding a Python Cairo binding dependency.
             size=235; image=bytearray(bytes((17,23,28))*size*size)
             def point(x,y,color):
                 if 0<=x<size and 0<=y<size:
                     i=(y*size+x)*3; image[i:i+3]=bytes(color)
-            def xy(v): return 8+round(v[0]*218/255),8+round((255-v[1])*218/255)
             def line(x1,y1,x2,y2,color):
                 steps=max(abs(x2-x1),abs(y2-y1),1)
                 for i in range(steps+1): point(round(x1+(x2-x1)*i/steps),round(y1+(y2-y1)*i/steps),color)
             for i in (8,62,117,171,226):
                 line(i,8,i,226,(45,57,65)); line(8,i,226,i,(45,57,65))
-            center,dead=state['result'] or (state['snap']['center'],state['snap']['dead_zone']); cx,cy=xy(center); dz=round(dead*218/255)
-            for x1,y1,x2,y2 in ((cx-dz,cy-dz,cx+dz,cy-dz),(cx+dz,cy-dz,cx+dz,cy+dz),(cx+dz,cy+dz,cx-dz,cy+dz),(cx-dz,cy+dz,cx-dz,cy-dz),(cx-6,cy,cx+6,cy),(cx,cy-6,cx,cy+6)):
+            center,dead=state['result'] or (state['snap']['center'],state['snap']['dead_zone'])
+            bounds=state['snap']['range']; inv=(invert_x.get_active(),invert_y.get_active())
+            def axis(v,i): return 117+round(109*calibration_projection(v,center[i],bounds,inv[i]))
+            cx=cy=117
+            left,right=sorted((axis(center[0]-dead,0),axis(center[0]+dead,0)))
+            top,bottom=sorted((axis(center[1]-dead,1),axis(center[1]+dead,1)))
+            for x1,y1,x2,y2 in ((left,top,right,top),(right,top,right,bottom),(right,bottom,left,bottom),(left,bottom,left,top),(cx-6,cy,cx+6,cy),(cx,cy-6,cx,cy+6)):
                 line(x1,y1,x2,y2,(85,228,223))
             if state['snap'].get('xy'):
-                x,y=xy(state['snap']['xy'])
+                pos=state['snap']['xy']; x,y=(axis(v,i) for i,v in enumerate(pos))
+                dx,dy=((pos[i]-center[i])*(-1 if inv[i] else 1) for i in range(2))
+                direction=' / '.join(v for v in ('Right' if dx>dead else 'Left' if dx<-dead else '', 'Down' if dy>dead else 'Up' if dy<-dead else '') if v) or 'Inside dead zone'
+                info.set_text('Direction: '+direction)
                 for dy in range(-5,6):
                     for dx in range(-5,6):
                         if dx*dx+dy*dy<=25: point(x+dx,y+dy,(234,195,77))
             pix=GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(image)),GdkPixbuf.Colorspace.RGB,False,8,size,size,size*3)
             plot.set_from_pixbuf(pix)
+        invert_x.connect('toggled',draw); invert_y.connect('toggled',draw)
         draw()
         def begin(_):
             state.update(samples=[],last=None,deadline=time.monotonic()+2,result=None)
@@ -461,10 +475,7 @@ class Window(Gtk.ApplicationWindow):
                 current=r['diagnostics']; pos=current.get('xy')
                 if not pos: raise ValueError('Joystick disconnected')
                 state['snap']=current; raw.set_text(f'Raw X: {pos[0]}   Y: {pos[1]}')
-                center,dead=state['result'] or (current['center'],current['dead_zone'])
-                dx=(pos[0]-center[0])*(-1 if invert_x.get_active() else 1); dy=(pos[1]-center[1])*(-1 if invert_y.get_active() else 1)
-                direction=' / '.join(v for v in ('Right' if dx>dead else 'Left' if dx<-dead else '', 'Down' if dy>dead else 'Up' if dy<-dead else '') if v) or 'Inside dead zone'
-                info.set_text('Direction: '+direction); draw()
+                draw()
                 if state['samples'] is not None:
                     if current['sequence']!=state['last']:
                         state['samples'].append(pos); state['last']=current['sequence']
@@ -494,6 +505,64 @@ class Window(Gtk.ApplicationWindow):
             except (OSError,ValueError): pass
             self.calibrating_gui=False
             d.destroy()
+
+    def configuration_action(self,action):
+        backup_dir=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'pi-deck-input/backups'
+        try:
+            current=effective()
+            if action=='export':
+                chooser=Gtk.FileChooserDialog(title='Export saved driver configuration',transient_for=self,action=Gtk.FileChooserAction.SAVE)
+                chooser.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Export',Gtk.ResponseType.OK)
+                chooser.set_do_overwrite_confirmation(True); chooser.set_current_name('pi-deck-input-config-'+time.strftime('%Y-%m-%d')+'.toml')
+                try:
+                    if chooser.run()==Gtk.ResponseType.OK:
+                        save_report(chooser.get_filename(),encode(portable_config(current)))
+                        self.notice.set_text('Saved driver configuration exported.')
+                finally: chooser.destroy()
+                return
+            if action=='reset':
+                d=Gtk.Dialog(title='Factory reset',transient_for=self,modal=True)
+                d.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Review reset',Gtk.ResponseType.OK)
+                area=d.get_content_area(); area.set_border_width(12); area.set_spacing(8)
+                hint=Gtk.Label(label='Choose settings to reset to shipped defaults. A backup is created before applying.',xalign=0); hint.set_line_wrap(True); area.pack_start(hint,False,False,0)
+                checks=[]
+                for group in RESET_GROUPS:
+                    w=Gtk.CheckButton(label=group); w.set_active(True); area.pack_start(w,False,False,0); checks.append((group,w))
+                d.show_all()
+                try:
+                    if d.run()!=Gtk.ResponseType.OK: return
+                    groups=[group for group,w in checks if w.get_active()]
+                finally: d.destroy()
+                if not groups: return
+                proposed=reset_values(current,ROOT,groups)
+            else:
+                chooser=Gtk.FileChooserDialog(title='Restore configuration backup' if action=='restore' else 'Import driver configuration',transient_for=self,action=Gtk.FileChooserAction.OPEN)
+                chooser.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Review',Gtk.ResponseType.OK)
+                if action=='restore' and backup_dir.is_dir(): chooser.set_current_folder(str(backup_dir))
+                filt=Gtk.FileFilter(); filt.set_name('TOML configuration'); filt.add_pattern('*.toml'); chooser.add_filter(filt)
+                try:
+                    if chooser.run()!=Gtk.ResponseType.OK: return
+                    proposed=import_config(chooser.get_filename(),ROOT)
+                finally: chooser.destroy()
+            diff=config_diff(current,proposed)
+            if not diff:
+                dialog(self,'Saved driver configuration is already identical. Unsaved edits are unchanged.'); return
+            d=Gtk.Dialog(title='Review configuration changes',transient_for=self,modal=True)
+            d.set_default_size(620,390); d.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Back up & apply',Gtk.ResponseType.OK)
+            area=d.get_content_area(); area.set_border_width(12); area.set_spacing(8)
+            hint=Gtk.Label(label='This replaces saved driver settings. Missing import keys use shipped defaults. Desktop preferences are unchanged. Unsaved edits will be discarded; the driver may restart. Keep a touchscreen or external mouse available.',xalign=0); hint.set_line_wrap(True); area.pack_start(hint,False,False,0)
+            view=Gtk.TextView(); view.set_editable(False); view.set_cursor_visible(False); view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR); view.get_buffer().set_text(diff)
+            sc=Gtk.ScrolledWindow(); sc.add(view); area.pack_start(sc,True,True,0); d.show_all()
+            try: accepted=d.run()==Gtk.ResponseType.OK
+            finally: d.destroy()
+            if not accepted: return
+            self.cancel_preview()
+            if effective()!=current: raise ValueError('Saved configuration changed during review. Please try again.')
+            path=backup_config(current,backup_dir)
+            save(portable_config(proposed))
+            dialog(self,'Configuration saved. Backup: '+str(path)+'\nReopen Control Center to see the restored settings.')
+            self.close()
+        except Exception as exc: dialog(self,failure(exc),True)
 
     def report_issues(self,_):
         import platform
