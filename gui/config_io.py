@@ -192,3 +192,9 @@ def calibration_projection(value, center, bounds, inverted=False):
     span=bounds[1]-center if delta>=0 else center-bounds[0]
     position=max(-1.,min(1.,delta/max(1,span)))
     return -position if inverted else position
+
+
+def calibration_ring_radius(center, dead, bounds):
+    """Conservative circular guide inside all four projected per-axis limits."""
+    return min(abs(calibration_projection(c+sign*dead,c,bounds))
+               for c in center for sign in (-1,1))

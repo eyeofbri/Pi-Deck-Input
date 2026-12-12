@@ -55,7 +55,7 @@ Unused channels are ignored by the driver.
 
 ## Check the connection
 
-After enabling I2C and installing `i2c-tools` (see the [installation guide](installation.md)), run:
+After enabling I2C and installing `i2c-tools` (see the [installation guide](installation.md)), stop any running driver first, then run:
 
 ```bash
 sudo i2cdetect -y 1
@@ -65,4 +65,4 @@ This scans I2C bus 1. Look for `40`, `61` and `63`. The Dual Buttons and passive
 
 ## Future hardware
 
-X735 integration has not yet been tested. Do not assume this wiring guide verifies compatibility with an additional power management board.
+This guide does not certify compatibility with additional power management boards. Verify their wiring and power requirements separately.

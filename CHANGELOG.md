@@ -1,3 +1,10 @@
+# v0.9.0 — Public release preparation
+
+- Circular calibration dead-zone guide; existing per-axis filtering remains unchanged.
+- Shorter README, companion Wiki and release readiness documentation.
+- Added two calibration guide regression tests.
+- v0.8.5 passed all 54 reported acceptance checks.
+
 ## v0.8.5 — Configuration portability
 
 - Export complete saved driver configuration as TOML; validate imports and show a change review before replacing settings.

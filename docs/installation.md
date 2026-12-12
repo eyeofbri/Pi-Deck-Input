@@ -74,18 +74,10 @@ Read the [service guide](service.md) for updates, personal settings, manual deve
 | Empty I2C scan | Check cable positions, power, ground and SDA/SCL with power disconnected. |
 | One missing module | Test it individually and check its cable. |
 | No mouse or keyboard | Check `/dev/uinput`, dependencies and driver output. |
-| Pointer drifts | The current calibration was measured on the development joystick; another unit may require adjustments in your local TOML settings. |
+| Pointer drifts | Use Control Center → Pointer → Calibrate joystick, then increase dead zone slightly if needed. |
 | Cursor disappears on touch | This can be normal compositor behavior; move the joystick to show it again. |
 | No automatic startup | Check `systemctl is-enabled pi-deck-input` and the service logs. |
 
 ### Hardware diagnostics
 
-Stop the service with `sudo systemctl stop pi-deck-input` and stop any manual driver before running any of these scripts. Run one at a time:
-
-```bash
-sudo python3 tests/test_joystick2.py
-sudo python3 tests/test_scroll.py
-sudo python3 tests/test_pbhub.py
-```
-
-Each script prints raw hardware readings. Press Ctrl+C before moving to the next script. The scroll diagnostic consumes incremental encoder readings, so it should not run alongside the main driver.
+Use Control Center → Diagnostics to inspect live input without interrupting the driver. If an independent I2C scan is necessary, stop the service with `sudo systemctl stop pi-deck-input` and stop any manual driver first. Run `sudo i2cdetect -y 1`, then restore normal operation with `sudo systemctl start pi-deck-input`. Do not run simultaneous hardware readers.

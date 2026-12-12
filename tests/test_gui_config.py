@@ -191,3 +191,18 @@ class PortabilityTests(unittest.TestCase):
                 self.assertEqual(a>0,raw>center); self.assertEqual(a<0,raw<center)
             self.assertEqual(self.io.calibration_projection(0,center,(0,254)),-1)
             self.assertEqual(self.io.calibration_projection(254,center,(0,254)),1)
+
+
+class CalibrationRingTests(unittest.TestCase):
+    def test_circle_inside_all_axis_limits(self):
+        from gui.config_io import calibration_ring_radius, calibration_projection
+        for center in ((118,128),(128,128),(50,200)):
+            r=calibration_ring_radius(center,12,(0,254))
+            self.assertGreater(r,0)
+            for c in center:
+                for sign in (-1,1):
+                    self.assertLessEqual(r,abs(calibration_projection(c+sign*12,c,(0,254))))
+        self.assertEqual(calibration_ring_radius((127,127),12,(0,254)),12/127)
+    def test_zero_dead_zone(self):
+        from gui.config_io import calibration_ring_radius
+        self.assertEqual(calibration_ring_radius((118,128),0,(0,254)),0)

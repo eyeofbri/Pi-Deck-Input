@@ -9,7 +9,7 @@ from core.actions import NAMES
 from core.live import request, request_tune, tuning, TUNING, calibration_result
 from gui.config_io import (encode, validate, restore_tuning_fields, dirty_fields,
     factory_mapping, COMMON_ACTIONS, PROFILE_COLORS, diagnostic_summary, safe_log_events, issue_url, save_report, portable_config, import_config, reset_values, RESET_GROUPS,
-    config_diff, backup_config, calibration_projection)
+    config_diff, backup_config, calibration_projection, calibration_ring_radius)
 from gui import profile_badge as badge
 from gui import updater
 import gi
@@ -23,7 +23,7 @@ from gi.repository import Gtk, Gio, GdkPixbuf, Gdk, Pango
 CFG=Path('/etc/pi-deck-input/config.local.toml')
 AUTO=Path(os.environ.get('XDG_CONFIG_HOME',str(Path.home()/'.config')))/'autostart/pi-deck-input-tray.desktop'
 ICON=str(ROOT/'assets/pi-deck-input.png')
-VERSION=(0,8,5)
+VERSION=(0,9,0)
 # Scoped GTK3 styling: native dialogs and the desktop theme remain untouched.
 STYLE = b"""
 .pi-deck { background-color: #171d22; color: #e7eef2; }
@@ -422,7 +422,7 @@ class Window(Gtk.ApplicationWindow):
         d.set_default_size(620,390); style(d,'pi-deck')
         d.add_button('Cancel',Gtk.ResponseType.CANCEL); d.add_button('Use calibration',Gtk.ResponseType.OK); d.set_response_sensitive(Gtk.ResponseType.OK,False)
         content=d.get_content_area(); content.set_spacing(8); content.set_border_width(12)
-        hint=Gtk.Label(label='Gold dot shows effective direction; numbers remain raw. Use touch or another mouse. Release the joystick, capture its resting center, then test directions. Joystick movement is paused; button actions remain active.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
+        hint=Gtk.Label(label='Gold dot shows effective direction; numbers remain raw. Circle is a dead-zone guide; filtering remains per-axis. Use touch or another mouse. Release the joystick, capture its resting center, then test directions. Joystick movement is paused; button actions remain active.',xalign=0); hint.set_line_wrap(True); content.pack_start(hint,False,False,0)
         row=Gtk.Box(spacing=12); content.pack_start(row,True,True,0)
         plot=Gtk.Image(); plot.set_size_request(235,235); row.pack_start(plot,True,True,0)
         panel=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8); row.pack_start(panel,True,True,0)
@@ -448,10 +448,15 @@ class Window(Gtk.ApplicationWindow):
             bounds=state['snap']['range']; inv=(invert_x.get_active(),invert_y.get_active())
             def axis(v,i): return 117+round(109*calibration_projection(v,center[i],bounds,inv[i]))
             cx=cy=117
-            left,right=sorted((axis(center[0]-dead,0),axis(center[0]+dead,0)))
-            top,bottom=sorted((axis(center[1]-dead,1),axis(center[1]+dead,1)))
-            for x1,y1,x2,y2 in ((left,top,right,top),(right,top,right,bottom),(right,bottom,left,bottom),(left,bottom,left,top),(cx-6,cy,cx+6,cy),(cx,cy-6,cx,cy+6)):
-                line(x1,y1,x2,y2,(85,228,223))
+            radius=round(109*calibration_ring_radius(center,dead,bounds))
+            # Draw a true circle inside the per-axis dead-zone boundary.
+            # A visual guide only: the input filter is unchanged.
+            if radius:
+                for yy in range(-radius-1,radius+2):
+                    for xx in range(-radius-1,radius+2):
+                        if (radius-0.7)**2 <= xx*xx+yy*yy <= (radius+0.7)**2:
+                            point(cx+xx,cy+yy,(85,228,223))
+            line(cx-6,cy,cx+6,cy,(85,228,223)); line(cx,cy-6,cx,cy+6,(85,228,223))
             if state['snap'].get('xy'):
                 pos=state['snap']['xy']; x,y=(axis(v,i) for i,v in enumerate(pos))
                 dx,dy=((pos[i]-center[i])*(-1 if inv[i] else 1) for i in range(2))

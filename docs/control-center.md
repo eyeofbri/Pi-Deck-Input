@@ -105,3 +105,7 @@ Factory reset lets you select pointer/scroll tuning, all profile button mappings
 Before each confirmed replacement, a complete private backup is written to `$XDG_CONFIG_HOME/pi-deck-input/backups` (normally `~/.config/pi-deck-input/backups`). If backup creation fails the replacement is not attempted. Exports and backups use owner-only file permissions. No automatic retention/deletion is performed. Backups are local; copy an export elsewhere before reinstalling the OS. The existing privileged save path validates again and restores the old file if restart fails. Backups are created by the Control Center before invoking that save path, not for ordinary edits or external terminal changes.
 
 Calibration now displays effective direction in the gold dot, including both axis inversion settings, with positive effective Y downward. Numeric readings remain raw. The plot is centered on the measured center and scaled separately on each side of each axis; it indicates direction rather than actual accelerated pointer speed. The wizard still pauses pointer movement and stages results until Apply settings.
+
+## v0.9.0 calibration display
+
+The cyan circle is a conservative visual guide inside the per-axis dead-zone limits, not a radial input filter. The direction label still uses the actual per-axis threshold. Raw readings and inversion-aware gold position are unchanged.

@@ -14,7 +14,7 @@ from core.pointer import Pointer, Wheel
 from core.input_devices import (Output,
                                 MOUSE_CAPABILITIES, KEYBOARD_CAPABILITIES)
 
-VERSION = '0.8.5'
+VERSION = '0.9.0'
 
 
 class Controller:
